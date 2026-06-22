@@ -1,0 +1,31 @@
+# environment
+.env
+.venv/
+venv/
+*.env
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# Corpus and index data (never committed)
+data/
+corpus/
+index/
+*.qdrant
+
+# Build and distribution
+dist/
+build/
+*.egg-info/
+
+# Operating system metadata
+.DS_Store
+Thumbs.db
