@@ -1,1 +1,62 @@
-# Domain glossary. Content added in US-02.
+# Domain glossary
+
+**bpy** — the Python API bundled with Blender for scripting scenes, meshes, materials, and
+operators. Only valid inside a Blender process; `import bpy` in plain Python raises
+`ModuleNotFoundError`.
+
+**chunk** — a text fragment produced by splitting a documentation page, sized to fit the
+embedding model's context window. Large pages are sub-split; small ones inherit parent symbol
+context so the model can resolve FQ names.
+
+**embedding** — a fixed-length float vector produced by the embedding model (`nomic-embed-text`)
+encoding semantic meaning. Vectors for similar concepts cluster together in high-dimensional
+space. The same model must be used at index time and query time.
+
+**dense search / vector search** — nearest-neighbour lookup in Qdrant's HNSW index over
+embedding vectors. Fast and semantically aware but can miss exact keyword or symbol matches.
+
+**sparse search / BM25 search** — keyword-frequency-based retrieval using the BM25 algorithm.
+Complements dense search for exact symbol names (`bpy.ops.mesh.primitive_cube_add`) and
+version-specific terms that may not have strong semantic neighbours.
+
+**RRF (Reciprocal Rank Fusion)** — a score-free method for merging ranked lists from multiple
+retrievers. Each document's final score is the sum of `1 / (rank + k)` across lists. Requires
+no trained weights and handles incompatible score scales.
+
+**cross-encoder re-ranking** — a second-pass model that scores each `(query, chunk)` pair
+jointly, more accurately than the bi-encoder used for retrieval. Applied to the top-k
+candidates after RRF to improve precision at acceptable added latency.
+
+**RAG (Retrieval-Augmented Generation)** — the pattern of retrieving relevant chunks,
+inserting them as context in the prompt, and generating an answer grounded in those chunks.
+Keeps the model from hallucinating version-specific bpy API details.
+
+**MCP (Model Context Protocol)** — a protocol for exposing tools, resources, and prompts to a
+model. Transports: stdio (subprocess) and HTTP/SSE (network). This project's MCP server
+exposes `execute_bpy`, `introspect_api`, and `get_scene_state`.
+
+**lifespan** — FastAPI's async context manager (`@asynccontextmanager`) for startup/shutdown
+logic. Resources opened in the `yield`'s before-clause are guaranteed to be closed in the
+after-clause even if a startup error occurs.
+
+**HNSW / ANN** — Hierarchical Navigable Small World graph; the approximate nearest-neighbour
+index structure used by Qdrant. Trades a small accuracy loss for sub-millisecond query latency
+at scale.
+
+**faithfulness** — a RAG evaluation metric measuring whether the generated answer contains
+only claims that are supported by the retrieved context. The opposite of hallucination.
+
+**golden set** — a curated set of `(question, expected-answer)` pairs used to evaluate
+retrieval and generation quality repeatedly without manual review on every run.
+
+**headless Blender** — a Blender instance launched without a GUI (`blender --background`).
+Model-generated bpy runs inside this isolated subprocess; the host file system and real
+`.blend` files are not accessible to the script.
+
+**introspection merge** — the ingestion step that queries the pinned Blender instance's `bpy`
+module to augment chunk metadata with verified symbol signatures and availability flags.
+Ensures indexed metadata reflects the actual API at that version.
+
+**bpy.ops context trap** — `bpy.ops` operators require a UI context (window, area, region) and
+raise `RuntimeError` when called headless. Prefer `bpy.data` API calls, which work without a
+UI context. A common failure mode when generating bpy scripts for headless execution.

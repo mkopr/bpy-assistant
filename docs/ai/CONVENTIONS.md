@@ -1,1 +1,104 @@
-# Coding conventions. Content added in US-02.
+# Conventions
+
+## Dependency injection
+
+`lifespan` in `app/main.py` creates all singletons (Ollama client, Qdrant client, Redis pool,
+`httpx.AsyncClient`) and stores them on `app.state`. Dependency factories in
+`app/core/dependencies.py` expose them for `Depends()`.
+
+No client is instantiated inside a route handler or service function. No module-level client
+construction at import time.
+
+```python
+# app/core/dependencies.py
+from fastapi import Request
+from qdrant_client import AsyncQdrantClient
+
+def get_qdrant(request: Request) -> AsyncQdrantClient:
+    return request.app.state.qdrant
+```
+
+## Async rule
+
+All routes are `async def`. Never call `requests.get`, `time.sleep`, or any blocking IO
+inside an async function.
+
+- Offload CPU-bound embedding to `asyncio.get_event_loop().run_in_executor()` or a
+  `ProcessPoolExecutor`.
+- Bound Ollama concurrency with an `asyncio.Semaphore` initialised in `lifespan`.
+- Use `httpx.AsyncClient` for all outbound HTTP.
+- Stream large responses with `StreamingResponse` with backpressure.
+
+One blocking call inside an async route freezes the event loop for every concurrent request.
+
+## Error handling
+
+Tool and execution errors are structured and re-raised to the caller. Never catch an exception
+and silently discard it. `execute_bpy` failures must surface before any retry or continuation.
+
+Output from bpy execution is trimmed to a token budget before it re-enters the agent context.
+Long tracebacks overflow the context window and degrade generation quality.
+
+## Config access
+
+`Settings` lives in `app/core/config.py`, loaded once via a `@lru_cache`-wrapped
+`get_settings()` function.
+
+```python
+# app/core/config.py
+from functools import lru_cache
+from pydantic_settings import BaseSettings
+
+class Settings(BaseSettings):
+    qdrant_url: str = "http://localhost:6333"
+    ollama_url: str = "http://localhost:11434"
+    ...
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+```
+
+Business code imports `get_settings()` only. Direct reads of `os.environ` or `os.getenv` in
+business code are forbidden.
+
+## Type annotations
+
+All code is fully typed. Every function signature carries explicit parameter and return type
+annotations. Use `from __future__ import annotations` at the top of each module. Prefer
+`TypeAlias`, `Protocol`, and `TypeVar` over `Any`. `mypy --strict` passes with zero errors;
+never use `# type: ignore` to silence a type error — fix the underlying issue instead.
+
+## Docstrings
+
+Public functions, classes, and modules have a single-paragraph docstring that explains the
+**why** and the non-obvious behaviour. Do not list parameters or return values in the
+docstring (the type annotations already carry that information). Do not add step-by-step
+inline comments; the code should be readable without them. One short sentence is better than
+a multi-paragraph explanation.
+
+## Logging
+
+Use `structlog` or the stdlib `logging` module configured at startup. Never use `print()` in
+production paths.
+
+## Testing
+
+All production code is covered by tests. Every module has a corresponding test file. The
+testing pyramid has three layers:
+
+- **Unit tests** — no running services; cover pure functions, schema validation, chunking
+  logic, and error paths in isolation. Fast; run on every save.
+- **Integration tests** — hit the FastAPI app in-process via `httpx.AsyncClient` with
+  `ASGITransport`. Tests that need Qdrant or Redis use a real local instance, not mocks —
+  mock/real divergence has burned us before. No Docker required.
+- **E2E tests** — exercise the full stack with all Docker services running. Cover the golden
+  paths: ingest a document, query it, and verify the generated answer is grounded in the
+  retrieved chunk.
+
+Distinguish test failure modes:
+
+- **Retrieval failures** — wrong chunks returned; generation had no chance of being correct.
+- **Generation failures** — correct chunks returned, wrong or hallucinated answer.
+
+Executable bpy checks are the primary correctness signal for the agent domain.
