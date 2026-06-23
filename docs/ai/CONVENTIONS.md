@@ -62,6 +62,19 @@ def get_settings() -> Settings:
 Business code imports `get_settings()` only. Direct reads of `os.environ` or `os.getenv` in
 business code are forbidden.
 
+## Code quality tooling
+
+Invoke all code quality tools via make targets — never directly. Direct invocations can omit
+required flags (e.g. `--explicit-package-bases` for mypy) and produce different results from CI.
+
+| Target | Tool | What it checks |
+|--------|------|----------------|
+| `make lint` | `ruff check` | Style (E/F), unused imports (F401), import order (I), upgrades (UP) |
+| `make format` | `ruff format` | Formatting — rewrites files in place |
+| `make typecheck` | `mypy --strict --explicit-package-bases` | Type annotations across `app/` |
+| `make ci` | all three above | Local CI gate; chains lint → typecheck → test with fail-fast |
+| `make clean` | `find` / `rm` | Removes `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.coverage` |
+
 ## Type annotations
 
 All code is fully typed. Every function signature carries explicit parameter and return type

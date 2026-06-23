@@ -212,6 +212,38 @@ Coverage is printed to the terminal automatically on every run. No extra flags n
 | Redis   | localhost:6379 |
 | Ollama  | localhost:11434 |
 
+## Code quality
+
+```sh
+make lint
+```
+
+Runs `ruff check` with rules E/F/I/UP. Reports style violations and import ordering errors. Exits non-zero on any finding. Safe to run at any time — read-only.
+
+```sh
+make format
+```
+
+Runs `ruff format` and rewrites files in place. Safe to run before committing. Does not check for logic errors or type issues.
+
+```sh
+make typecheck
+```
+
+Runs `mypy --strict --explicit-package-bases` over the `app/` package. Catches missing annotations, wrong return types, and implicit optionals. The `--explicit-package-bases` flag is required — without it mypy reports the same source file under two module names and aborts.
+
+```sh
+make ci
+```
+
+Chains `make lint && make typecheck && make test` in order. Fails fast on the first error — typecheck and test do not run if lint fails. This is the local gate to run before pushing; it mirrors what CI runs.
+
+```sh
+make clean
+```
+
+Removes `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.coverage`, and `coverage.xml`. Safe to run at any time.
+
 ## Maintaining dependencies
 
 **Add a package**

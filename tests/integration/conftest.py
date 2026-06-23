@@ -7,7 +7,7 @@ from app.main import app
 
 
 @pytest.fixture(autouse=True, scope="module")
-def _env() -> Generator[None, None, None]:
+def _env() -> Generator[None]:
     mp = pytest.MonkeyPatch()
     mp.setenv("QDRANT_URL", "http://localhost:6333")
     mp.setenv("OLLAMA_BASE_URL", "http://localhost:11434")
@@ -16,6 +16,6 @@ def _env() -> Generator[None, None, None]:
 
 
 @pytest.fixture
-def client() -> Generator[TestClient, None, None]:
+def client() -> Generator[TestClient]:
     with TestClient(app) as c:
         yield c

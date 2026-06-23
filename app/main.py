@@ -1,19 +1,19 @@
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator
 
 import httpx
 from fastapi import FastAPI
 from qdrant_client import AsyncQdrantClient
 
-from app.core.config import get_settings
 from app.agent.router import router as agent_router
+from app.core.config import get_settings
 from app.health.router import router as health_router
 from app.ingestion.router import router as ingestion_router
 from app.retrieval.router import router as retrieval_router
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     settings = get_settings()
     app.state.qdrant = AsyncQdrantClient(url=settings.qdrant_url)
     app.state.ollama = httpx.AsyncClient(base_url=settings.ollama_base_url)

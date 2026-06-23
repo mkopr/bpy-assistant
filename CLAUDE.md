@@ -23,7 +23,8 @@ All entry points are make targets — never run tools directly.
 | `make test`         | Full test suite                              |
 | `make test-unit`    | Unit tests only (no services needed)         |
 | `make test-integration` | Integration tests (services must be up) |
-| `make lint`         | ruff check + format check                    |
+| `make lint`         | ruff check (style, imports — read-only)      |
+| `make format`       | Auto-format code with ruff (modifies files in place) |
 | `make typecheck`    | mypy strict (requires --explicit-package-bases)|
 | `make ci`           | lint + typecheck + test (CI gate)            |
 | `make clean`        | Remove build artefacts and caches            |

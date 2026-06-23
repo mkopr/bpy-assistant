@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs logs-tail test-unit test-integration test pull-models smoke-embed smoke-gen smoke
+.PHONY: help install up down logs logs-tail test-unit test-integration test pull-models smoke-embed smoke-gen smoke lint format typecheck ci clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -43,3 +43,22 @@ smoke-gen: ## Smoke-test the Ollama generation endpoint (stack must be running a
 	uv run python scripts/smoke_gen.py
 
 smoke: smoke-embed smoke-gen ## Run all smoke tests
+
+lint: ## Check code style and import order (ruff check)
+	uv run ruff check .
+
+format: ## Auto-format code (ruff format)
+	uv run ruff format .
+
+typecheck: ## Run mypy in strict mode
+	uv run mypy app --strict --explicit-package-bases
+
+ci: ## Run lint -> typecheck -> test in order; fail fast on first error
+	$(MAKE) lint && $(MAKE) typecheck && $(MAKE) test
+
+clean: ## Remove pycache, .pytest_cache, .mypy_cache, .ruff_cache, and coverage files
+	find . -type d -name '__pycache__' -exec rm -rf {} +
+	find . -type d -name '.pytest_cache' -exec rm -rf {} +
+	find . -type d -name '.mypy_cache' -exec rm -rf {} +
+	find . -type d -name '.ruff_cache' -exec rm -rf {} +
+	rm -f .coverage coverage.xml
