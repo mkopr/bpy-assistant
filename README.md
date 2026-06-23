@@ -47,13 +47,24 @@ Creates `.venv` with Python 3.13 and installs all dependencies pinned by `uv.loc
    `make up` blocks until all containers report healthy, then returns. First start of Ollama
    may take 30–60 s while it initialises; the health check retries handle this automatically.
 
-3. Verify all services are green:
+3. Pull the Ollama models (required before embedding or generation will work):
+
+   ```sh
+   make pull-models
+   ```
+
+   Downloads `nomic-embed-text` (~300 MB) and `qwen2.5-coder:7b` (~5 GB at Q4 quantisation)
+   into the persistent `ollama_models` volume. The first run takes several minutes depending
+   on network speed. Subsequent runs are instant — Ollama skips models already present.
+   Model names are configured via `EMBEDDING_MODEL` and `GENERATION_MODEL` in `.env`.
+
+4. Verify all services are green:
 
    ```sh
    docker compose ps
    ```
 
-4. Tail logs while developing:
+5. Tail logs while developing:
 
    ```sh
    make logs
@@ -65,7 +76,7 @@ Creates `.venv` with Python 3.13 and installs all dependencies pinned by `uv.loc
    make logs-tail
    ```
 
-5. Stop containers when done (named volumes are preserved):
+6. Stop containers when done (named volumes are preserved):
 
    ```sh
    make down
@@ -78,7 +89,7 @@ Creates `.venv` with Python 3.13 and installs all dependencies pinned by `uv.loc
    ```
 
    > The `ollama_models` volume holds downloaded model weights. `make down` preserves it so
-   > `make pull-models` (US-07) does not re-download on the next `make up`.
+   > `make pull-models` does not re-download on the next `make up`.
 
 ### Service ports
 

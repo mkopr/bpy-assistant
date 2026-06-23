@@ -22,6 +22,20 @@
 Use `docker compose down` to stop containers without losing data. Use `docker compose down -v`
 only when a clean-slate rebuild is needed (wipes all three volumes).
 
+## Models
+
+| Role       | Name                | Disk / VRAM at Q4  | Purpose                              |
+|------------|---------------------|--------------------|--------------------------------------|
+| Embedding  | nomic-embed-text    | ~300 MB            | Dense vector encoding for Qdrant     |
+| Generation | qwen2.5-coder:7b    | ~5 GB              | Code-aware token generation          |
+
+Both models are pulled into the `ollama_models` volume by `scripts/pull_models.sh`
+(`make pull-models`). `OLLAMA_MAX_LOADED_MODELS=2` keeps both resident in VRAM simultaneously.
+The combined load (~5.3 GB) fits within the 8 GB VRAM budget.
+
+The same embedding model must be used at index time and query time. Swapping the model
+silently invalidates the Qdrant collection — vectors become incommensurable.
+
 ## Ingestion data flow
 
 ```
@@ -70,7 +84,9 @@ subprocess. The host file system and any real `.blend` files are never in scope.
 PreToolUse hook blocks direct bpy invocations that bypass this path.
 
 **Local Ollama inference** — no API keys, no egress, models stay resident in VRAM via
-`OLLAMA_MAX_LOADED_MODELS=2`. Concurrency is bounded by a semaphore initialised in lifespan.
+`OLLAMA_MAX_LOADED_MODELS=2` (see Models section above). Concurrency is bounded by a
+semaphore initialised in lifespan. Context window is capped at `OLLAMA_CONTEXT_WINDOW=8192`
+tokens to stay within the VRAM budget.
 
 **One version per index** — each Qdrant collection is pinned to a single Blender version.
 Mixing versions reproduces the API-drift problem the project exists to solve.

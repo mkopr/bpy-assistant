@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs logs-tail test-unit test-integration test
+.PHONY: help install up down logs logs-tail test-unit test-integration test pull-models
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -31,3 +31,6 @@ test-integration: ## Run integration tests only (services not required for lifes
 	uv run pytest tests/integration/ -v
 
 test: test-unit test-integration ## Run all tests
+
+pull-models: ## Pull Ollama embedding and generation models (idempotent)
+	bash scripts/pull_models.sh
