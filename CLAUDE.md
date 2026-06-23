@@ -70,9 +70,6 @@ test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/6333 && printf 'GET /rea
 **`UV_SYSTEM_PYTHON=1` does not affect `uv sync`.**
 `uv sync` always creates a `.venv` regardless of that env var. The Dockerfile adds `ENV PATH="/app/.venv/bin:$PATH"` after the sync step so `uvicorn` is reachable from CMD without an explicit path.
 
-**qdrant-client / server version mismatch (open).**
-`qdrant-client==1.18.0` is installed; the server image is `qdrant/qdrant:v1.13.6`. At startup the client logs: `UserWarning: Qdrant client version 1.18.0 is incompatible with server version 1.13.6`. Stack runs, but Qdrant API calls may behave unexpectedly. Resolve by bumping the server image to `v1.17.x` or `v1.18.x`, or pinning `qdrant-client` in `pyproject.toml` to match the server.
-
 **`GET /health` returns `"version":"unknown"` (open).**
 `importlib.metadata` cannot resolve the package version when running inside the container because the package is not installed as a distribution (no `METADATA` file). Will be fixed when the package is properly installed via `uv pip install .` or when a `__version__` literal is added.
 
