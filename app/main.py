@@ -1,1 +1,31 @@
-"""FastAPI application entry point. Lifespan and router registration added in US-04."""
+from contextlib import asynccontextmanager
+from typing import AsyncGenerator
+
+import httpx
+from fastapi import FastAPI
+from qdrant_client import AsyncQdrantClient
+
+from app.core.config import get_settings
+from app.agent.router import router as agent_router
+from app.ingestion.router import router as ingestion_router
+from app.retrieval.router import router as retrieval_router
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    settings = get_settings()
+    app.state.qdrant = AsyncQdrantClient(url=settings.qdrant_url)
+    app.state.ollama = httpx.AsyncClient(base_url=settings.ollama_base_url)
+    try:
+        yield
+    finally:
+        await app.state.ollama.aclose()
+        await app.state.qdrant.close()
+
+
+app = FastAPI(title="bpy-assistant", lifespan=lifespan)
+
+PREFIX = "/api/v1"
+app.include_router(ingestion_router, prefix=PREFIX)
+app.include_router(retrieval_router, prefix=PREFIX)
+app.include_router(agent_router, prefix=PREFIX)

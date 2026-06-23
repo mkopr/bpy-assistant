@@ -23,7 +23,7 @@ All entry points are make targets — never run tools directly.
 | `make test-unit`    | Unit tests only (no services needed)         |
 | `make test-integration` | Integration tests (services must be up) |
 | `make lint`         | ruff check + format check                    |
-| `make typecheck`    | mypy strict                                  |
+| `make typecheck`    | mypy strict (requires --explicit-package-bases)|
 | `make ci`           | lint + typecheck + test (CI gate)            |
 | `make clean`        | Remove build artefacts and caches            |
 
@@ -53,6 +53,39 @@ blocking call freezes the event loop for all requests.
 
 8. Surface tool and execution errors to the caller — never swallow them. Trim output before
    it re-enters context.
+
+## Testing gotchas
+
+**`httpx.ASGITransport` does NOT trigger ASGI lifespan.**
+`async with AsyncClient(transport=ASGITransport(app=app))` never calls startup/shutdown.
+Use `starlette.testclient.TestClient` (or `fastapi.testclient.TestClient`) as a context manager — it is the correct ASGI test client for lifespan testing.
+```python
+# correct
+with TestClient(app) as client:
+    assert app.state.qdrant is not None
+```
+
+**Starlette `TestClient` + httpx deprecation warning.**
+Starlette emits `StarletteDeprecationWarning: Using httpx with starlette.testclient is deprecated; install httpx2 instead.` This is harmless while `httpx` remains the project's HTTP client. Do not switch `app/main.py` to `httpx2` just to silence it unless the whole project migrates.
+
+**Session-scoped env-var fixtures bleed across pytest modules.**
+`os.environ.setdefault()` in a `scope="session"` fixture sets env vars for the whole process — unit tests running after integration tests will see them.
+Fix: use `pytest.MonkeyPatch()` with `scope="module"` + `yield` + `.undo()` inside `tests/integration/conftest.py`.
+```python
+@pytest.fixture(autouse=True, scope="module")
+def _env() -> Generator[None, None, None]:
+    mp = pytest.MonkeyPatch()
+    mp.setenv("QDRANT_URL", "http://localhost:6333")
+    mp.setenv("OLLAMA_BASE_URL", "http://localhost:11434")
+    yield
+    mp.undo()
+```
+
+**`mypy app/ --strict` needs `--explicit-package-bases`.**
+Without it mypy reports `Source file found twice under different module names: "config" and "app.core.config"` and aborts. Always pass `--explicit-package-bases` when running mypy directly (the `make typecheck` target should include it).
+
+**pydantic-settings `Settings()` triggers mypy `call-arg` under `--strict`.**
+Fields populated from environment variables have no Python-level default, so mypy treats them as required keyword arguments and rejects `return Settings()`. Suppress with `# type: ignore[call-arg]` on that line.
 
 ## References
 

@@ -1,1 +1,3 @@
-"""Ingestion domain router. Routes added in Phase 1."""
+from fastapi import APIRouter
+
+router = APIRouter()

@@ -1,1 +1,3 @@
-"""Agent domain router. Routes added in Phase 3."""
+from fastapi import APIRouter
+
+router = APIRouter()
