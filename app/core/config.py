@@ -1,1 +1,19 @@
-"""Application settings via pydantic-settings. Settings class added in US-03."""
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+
+    qdrant_url: str
+    ollama_base_url: str
+    embedding_model: str = "nomic-embed-text"
+    generation_model: str = "qwen2.5-coder:7b"
+    ollama_max_loaded_models: int = 2
+    ollama_context_window: int = 8192
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

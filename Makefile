@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install
+.PHONY: help install test-unit
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -10,3 +10,6 @@ help: ## Show available targets
 
 install: ## Create .venv and install all dependencies (pinned via uv.lock)
 	uv sync --python 3.13 --extra dev
+
+test-unit: ## Run unit tests only (no services required)
+	uv run pytest tests/unit/ -v

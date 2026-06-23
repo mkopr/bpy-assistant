@@ -23,6 +23,7 @@ dev = [
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 addopts = "--cov=app --cov-report=term-missing"
+pythonpath = ["."]
 
 [tool.ruff]
 target-version = "py313"
