@@ -7,6 +7,7 @@ from qdrant_client import AsyncQdrantClient
 
 from app.core.config import get_settings
 from app.agent.router import router as agent_router
+from app.health.router import router as health_router
 from app.ingestion.router import router as ingestion_router
 from app.retrieval.router import router as retrieval_router
 
@@ -25,6 +26,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
 app = FastAPI(title="bpy-assistant", lifespan=lifespan)
 
+app.include_router(health_router)
 PREFIX = "/api/v1"
 app.include_router(ingestion_router, prefix=PREFIX)
 app.include_router(retrieval_router, prefix=PREFIX)

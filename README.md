@@ -2,6 +2,16 @@
 
 Blender bpy RAG assistant.
 
+## API
+
+### Health check
+
+```
+GET /health
+```
+
+Returns `200 OK` with `{"status": "ok", "version": "<package-version>"}`. Used by Docker, Compose, and Kubernetes readiness probes.
+
 ## Setup
 
 ```sh
