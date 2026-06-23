@@ -12,4 +12,5 @@ def test_health_returns_200_with_status_and_version() -> None:
     body = response.json()
     assert body["status"] == "ok"
     assert "version" in body
+    assert body["version"] != "unknown"
     assert isinstance(body["version"], str)
