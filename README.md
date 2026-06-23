@@ -165,6 +165,44 @@ GENERATION_MODEL=qwen2.5-coder:7b make smoke-gen
 Running `make smoke-embed` then `make smoke-gen` back to back is the definitive check that
 both models are resident: the two `model :` lines will print different names.
 
+## Testing
+
+The test suite has two layers.
+
+**Unit tests** live in `tests/unit/` and require no running services — pure Python only. They cover configuration validation and any domain logic that has no I/O dependencies.
+
+**Integration tests** live in `tests/integration/` and hit the FastAPI app in-process via Starlette's `TestClient`. No Docker is required; the app starts in-process with its full lifespan (Qdrant and Ollama clients are initialised against localhost URLs set by the test fixtures).
+
+### Running tests
+
+Run the full suite with a combined coverage report:
+
+```sh
+make test
+```
+
+Run only unit tests:
+
+```sh
+make test-unit
+```
+
+Run only integration tests:
+
+```sh
+make test-integration
+```
+
+Coverage is printed to the terminal automatically on every run. No extra flags needed.
+
+### Adding tests
+
+**Unit tests:** add a file `tests/unit/test_<name>.py`. Import from `app` directly. Do not touch env vars or start any service.
+
+**Integration tests:** add a file `tests/integration/test_<name>.py`. Accept the `client: TestClient` fixture from `tests/integration/conftest.py`. The `_env` autouse fixture in the same conftest sets `QDRANT_URL` and `OLLAMA_BASE_URL` for you.
+
+**Shared fixtures** (available to both layers) live in `tests/conftest.py`.
+
 ### Service ports
 
 | Service | Host port      |

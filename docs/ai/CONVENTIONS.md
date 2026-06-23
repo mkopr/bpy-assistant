@@ -89,9 +89,11 @@ testing pyramid has three layers:
 
 - **Unit tests** — no running services; cover pure functions, schema validation, chunking
   logic, and error paths in isolation. Fast; run on every save.
-- **Integration tests** — hit the FastAPI app in-process via `httpx.AsyncClient` with
-  `ASGITransport`. Tests that need Qdrant or Redis use a real local instance, not mocks —
-  mock/real divergence has burned us before. No Docker required.
+- **Integration tests** — hit the FastAPI app in-process via `starlette.testclient.TestClient`
+  used as a context manager. `httpx.AsyncClient` with `ASGITransport` does NOT trigger ASGI
+  lifespan and must not be used for tests that depend on `app.state`. Tests that need Qdrant
+  or Redis use a real local instance, not mocks — mock/real divergence has burned us before.
+  No Docker required.
 - **E2E tests** — exercise the full stack with all Docker services running. Cover the golden
   paths: ingest a document, query it, and verify the generated answer is grounded in the
   retrieved chunk.
@@ -102,3 +104,11 @@ Distinguish test failure modes:
 - **Generation failures** — correct chunks returned, wrong or hallucinated answer.
 
 Executable bpy checks are the primary correctness signal for the agent domain.
+
+### Fixtures
+
+Shared fixtures (settings, helpers) live in `tests/conftest.py` and are available to all tests. Layer-specific fixtures live in `tests/unit/conftest.py` or `tests/integration/conftest.py`.
+
+The integration layer uses a module-scoped autouse `_env` fixture in `tests/integration/conftest.py` that sets `QDRANT_URL` and `OLLAMA_BASE_URL` via `pytest.MonkeyPatch` and undoes them after each module to prevent env-var bleed.
+
+The integration layer exposes a function-scoped `client` fixture that yields a `TestClient(app)` and triggers the full lifespan cycle for each test.

@@ -30,7 +30,8 @@ test-unit: ## Run unit tests only (no services required)
 test-integration: ## Run integration tests only (services not required for lifespan test)
 	uv run pytest tests/integration/ -v
 
-test: test-unit test-integration ## Run all tests
+test: ## Run full test suite with combined coverage report
+	uv run pytest tests/ -v
 
 pull-models: ## Pull Ollama embedding and generation models (idempotent)
 	bash scripts/pull_models.sh
