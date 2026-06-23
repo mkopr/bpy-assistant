@@ -36,6 +36,11 @@ The combined load (~5.3 GB) fits within the 8 GB VRAM budget.
 The same embedding model must be used at index time and query time. Swapping the model
 silently invalidates the Qdrant collection — vectors become incommensurable.
 
+Before writing any ingestion or retrieval code, run `make smoke-embed` to verify the
+embedding model is resident and returning non-empty vectors. The script sends a fixed bpy
+probe string to `POST /api/embed` and prints model name, vector dimensions, and a sample of
+values. Exit non-zero means either Ollama is not running or the model has not been pulled.
+
 ## Ingestion data flow
 
 ```

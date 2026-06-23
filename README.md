@@ -91,6 +91,44 @@ Creates `.venv` with Python 3.13 and installs all dependencies pinned by `uv.loc
    > The `ollama_models` volume holds downloaded model weights. `make down` preserves it so
    > `make pull-models` does not re-download on the next `make up`.
 
+## Smoke tests
+
+### Embedding model (`make smoke-embed`)
+
+Sends the fixed bpy probe string `"bpy.ops.mesh.primitive_cube_add(size=2)"` to the Ollama
+embedding endpoint and prints the model name, vector dimensions, and first five values.
+Run this after `make pull-models` to verify the embedding model is loaded and returning
+valid vectors before any RAG pipeline code is written.
+
+```sh
+make smoke-embed
+```
+
+Expected output (values will vary):
+
+```
+model      : nomic-embed-text
+dimensions : 768
+values[0:5]: [0.0342, -0.1289, 0.0571, 0.0089, -0.0634]
+```
+
+**Failure modes**
+
+| Exit code | Stderr message | Cause |
+|-----------|---------------|-------|
+| 1 | `cannot reach Ollama at http://localhost:11434: ...` | Ollama is not running or not reachable |
+| 1 | `Ollama error for model 'nomic-embed-text': ...` | The model named in `EMBEDDING_MODEL` has not been pulled |
+
+The environment variable `EMBEDDING_MODEL` in `.env` controls which model is tested
+(default: `nomic-embed-text`). Pass it inline to test a different model:
+
+```sh
+EMBEDDING_MODEL=nomic-embed-text make smoke-embed
+```
+
+> **Note:** The US-08 acceptance tests reference `EMBED_MODEL` in one test description.
+> The script reads `EMBEDDING_MODEL` to match `.env.example` and the `Settings` class.
+
 ### Service ports
 
 | Service | Host port      |
