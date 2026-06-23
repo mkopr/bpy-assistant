@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install test-unit test-integration test
+.PHONY: help install up down logs test-unit test-integration test
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -10,6 +10,16 @@ help: ## Show available targets
 
 install: ## Create .venv and install all dependencies (pinned via uv.lock)
 	uv sync --python 3.13 --extra dev
+
+up: ## Start all services in detached mode and wait for health checks
+	@test -f .env || (echo "ERROR: .env file not found. Copy .env.example to .env and fill in values."; exit 1)
+	docker compose up -d --wait
+
+down: ## Stop and remove containers (volumes are preserved)
+	docker compose down
+
+logs: ## Tail logs from all services (Ctrl-C to stop)
+	docker compose logs -f
 
 test-unit: ## Run unit tests only (no services required)
 	uv run pytest tests/unit/ -v

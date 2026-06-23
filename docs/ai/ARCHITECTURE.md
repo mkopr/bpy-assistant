@@ -2,14 +2,25 @@
 
 ## Service topology
 
-| Service               | Port        | Role                                              | Stateful            |
-|-----------------------|-------------|---------------------------------------------------|---------------------|
-| FastAPI API           | 8000        | HTTP API + agent loop                             | No                  |
-| Qdrant                | 6333        | Vector store                                      | Yes (named volume)  |
-| Redis                 | 6379        | arq job broker                                    | Yes (named volume)  |
-| Ollama                | 11434       | Embedding + generation models                     | Host/external       |
-| MCP server            | stdio/SSE   | `execute_bpy`, `introspect_api`, `get_scene_state`| No                  |
-| Headless Blender sandbox | n/a (subprocess) | Isolated bpy executor                    | No                  |
+| Service                  | Port             | Image / source              | Health check            | Stateful            |
+|--------------------------|------------------|-----------------------------|-------------------------|---------------------|
+| FastAPI API              | 8000             | Built from `Dockerfile`     | `GET /health`           | No                  |
+| Qdrant                   | 6333             | `qdrant/qdrant:v1.13.6`     | `GET /readyz`           | Yes (named volume)  |
+| Redis                    | 6379             | `redis:7.4-alpine`          | `redis-cli ping`        | Yes (named volume)  |
+| Ollama                   | 11434            | `ollama/ollama:latest`      | `GET /api/version`      | Yes (named volume)  |
+| MCP server               | stdio/SSE        | —                           | —                       | No                  |
+| Headless Blender sandbox | n/a (subprocess) | —                           | —                       | No                  |
+
+### Volume persistence
+
+| Volume          | Contents                          |
+|-----------------|-----------------------------------|
+| `qdrant_data`   | Vector index — application state  |
+| `redis_data`    | Job queue — application state     |
+| `ollama_models` | Downloaded model weights          |
+
+Use `docker compose down` to stop containers without losing data. Use `docker compose down -v`
+only when a clean-slate rebuild is needed (wipes all three volumes).
 
 ## Ingestion data flow
 

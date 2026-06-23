@@ -12,9 +12,9 @@ All entry points are make targets — never run tools directly.
 | Target              | Purpose                                      |
 |---------------------|----------------------------------------------|
 | `make install`      | Install dependencies (pip + extras)          |
-| `make up`           | Start Docker services (Qdrant, Redis, Ollama)|
-| `make down`         | Stop and remove containers                   |
-| `make logs`         | Follow container logs                        |
+| `make up`           | Start all four Docker services in detached mode and wait for health checks |
+| `make down`         | Stop and remove containers (named volumes preserved)                       |
+| `make logs`         | Tail logs from all services (Ctrl-C to stop)                               |
 | `make pull-models`  | Pull Ollama models                           |
 | `make smoke-embed`  | Smoke-test the embedding endpoint            |
 | `make smoke-gen`    | Smoke-test the generation endpoint           |
@@ -28,6 +28,10 @@ All entry points are make targets — never run tools directly.
 | `make clean`        | Remove build artefacts and caches            |
 
 ## Rules
+
+**Docker networking**: When the `api` service runs as a Docker container, `QDRANT_URL` must be
+`http://qdrant:6333` and `OLLAMA_BASE_URL` must be `http://ollama:11434` (Docker service names,
+not `localhost`). Set these values in `.env` before running `make up`.
 
 **YOU MUST**: Run all model-generated `bpy` only in the sandboxed headless throwaway Blender
 instance. Never against host files or real `.blend` data. The PreToolUse hook enforces this
@@ -53,6 +57,24 @@ blocking call freezes the event loop for all requests.
 
 8. Surface tool and execution errors to the caller — never swallow them. Trim output before
    it re-enters context.
+
+## Docker gotchas
+
+**`qdrant/qdrant` and `ollama/ollama` images do not ship curl.**
+Health checks use bash `/dev/tcp` instead:
+```yaml
+test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/6333 && printf 'GET /readyz HTTP/1.0\\r\\n...\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q '200'"]
+```
+`python:3.13-slim` (api container) also lacks curl — its health check uses `python3 -c "import urllib.request; ..."`.
+
+**`UV_SYSTEM_PYTHON=1` does not affect `uv sync`.**
+`uv sync` always creates a `.venv` regardless of that env var. The Dockerfile adds `ENV PATH="/app/.venv/bin:$PATH"` after the sync step so `uvicorn` is reachable from CMD without an explicit path.
+
+**qdrant-client / server version mismatch (open).**
+`qdrant-client==1.18.0` is installed; the server image is `qdrant/qdrant:v1.13.6`. At startup the client logs: `UserWarning: Qdrant client version 1.18.0 is incompatible with server version 1.13.6`. Stack runs, but Qdrant API calls may behave unexpectedly. Resolve by bumping the server image to `v1.17.x` or `v1.18.x`, or pinning `qdrant-client` in `pyproject.toml` to match the server.
+
+**`GET /health` returns `"version":"unknown"` (open).**
+`importlib.metadata` cannot resolve the package version when running inside the container because the package is not installed as a distribution (no `METADATA` file). Will be fixed when the package is properly installed via `uv pip install .` or when a `__version__` literal is added.
 
 ## Testing gotchas
 

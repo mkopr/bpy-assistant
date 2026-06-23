@@ -20,6 +20,69 @@ make install
 
 Creates `.venv` with Python 3.13 and installs all dependencies pinned by `uv.lock`.
 
+## Running the stack
+
+**Prerequisites:** Docker Engine 24+, Docker Compose v2.
+
+1. Copy the example env file and fill in values:
+
+   ```sh
+   cp .env.example .env
+   ```
+
+   When running via Docker Compose the API container talks to other services over the internal
+   Docker network — use service names, not `localhost`:
+
+   ```
+   QDRANT_URL=http://qdrant:6333
+   OLLAMA_BASE_URL=http://ollama:11434
+   ```
+
+2. Start all four services and wait until every health check passes:
+
+   ```sh
+   make up
+   ```
+
+   `make up` blocks until all containers report healthy, then returns. First start of Ollama
+   may take 30–60 s while it initialises; the health check retries handle this automatically.
+
+3. Verify all services are green:
+
+   ```sh
+   docker compose ps
+   ```
+
+4. Tail logs while developing:
+
+   ```sh
+   make logs
+   ```
+
+5. Stop containers when done (named volumes are preserved):
+
+   ```sh
+   make down
+   ```
+
+   To also wipe all named volumes (clean-slate rebuild):
+
+   ```sh
+   docker compose down -v
+   ```
+
+   > The `ollama_models` volume holds downloaded model weights. `make down` preserves it so
+   > `make pull-models` (US-07) does not re-download on the next `make up`.
+
+### Service ports
+
+| Service | Host port      |
+|---------|---------------|
+| API     | localhost:8000 |
+| Qdrant  | localhost:6333 |
+| Redis   | localhost:6379 |
+| Ollama  | localhost:11434 |
+
 ## Maintaining dependencies
 
 **Add a package**
