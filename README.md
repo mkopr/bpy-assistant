@@ -59,6 +59,12 @@ Creates `.venv` with Python 3.13 and installs all dependencies pinned by `uv.loc
    make logs
    ```
 
+   For a non-blocking snapshot of recent output (e.g. in scripts or CI):
+
+   ```sh
+   make logs-tail
+   ```
+
 5. Stop containers when done (named volumes are preserved):
 
    ```sh

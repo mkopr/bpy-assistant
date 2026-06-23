@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs test-unit test-integration test
+.PHONY: help install up down logs logs-tail test-unit test-integration test
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -20,6 +20,9 @@ down: ## Stop and remove containers (volumes are preserved)
 
 logs: ## Tail logs from all services (Ctrl-C to stop)
 	docker compose logs -f
+
+logs-tail: ## Print last 50 log lines from all services (non-blocking)
+	docker compose logs --tail=50
 
 test-unit: ## Run unit tests only (no services required)
 	uv run pytest tests/unit/ -v

@@ -15,6 +15,7 @@ All entry points are make targets — never run tools directly.
 | `make up`           | Start all four Docker services in detached mode and wait for health checks |
 | `make down`         | Stop and remove containers (named volumes preserved)                       |
 | `make logs`         | Tail logs from all services (Ctrl-C to stop)                               |
+| `make logs-tail`    | Print last 50 log lines from all services (non-blocking)                   |
 | `make pull-models`  | Pull Ollama models                           |
 | `make smoke-embed`  | Smoke-test the embedding endpoint            |
 | `make smoke-gen`    | Smoke-test the generation endpoint           |
