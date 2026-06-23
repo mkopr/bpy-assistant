@@ -41,6 +41,13 @@ embedding model is resident and returning non-empty vectors. The script sends a 
 probe string to `POST /api/embed` and prints model name, vector dimensions, and a sample of
 values. Exit non-zero means either Ollama is not running or the model has not been pulled.
 
+Run `make smoke-gen` to verify the generation model is resident and returning a non-empty
+text response. The script sends a one-line bpy question to `POST /api/generate` with the
+context window capped at 8192 tokens and prints the model name returned by Ollama alongside
+the first 200 characters of the response. Running both smoke tests back to back and observing
+that the two printed model names differ confirms that `OLLAMA_MAX_LOADED_MODELS=2` is working
+and both models fit within the VRAM budget.
+
 ## Ingestion data flow
 
 ```

@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs logs-tail test-unit test-integration test pull-models smoke-embed smoke
+.PHONY: help install up down logs logs-tail test-unit test-integration test pull-models smoke-embed smoke-gen smoke
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -38,4 +38,7 @@ pull-models: ## Pull Ollama embedding and generation models (idempotent)
 smoke-embed: ## Smoke-test the Ollama embedding endpoint (stack must be running and models pulled)
 	uv run python scripts/smoke_embed.py
 
-smoke: smoke-embed ## Run all smoke tests
+smoke-gen: ## Smoke-test the Ollama generation endpoint (stack must be running and models pulled)
+	uv run python scripts/smoke_gen.py
+
+smoke: smoke-embed smoke-gen ## Run all smoke tests

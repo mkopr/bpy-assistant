@@ -129,6 +129,42 @@ EMBEDDING_MODEL=nomic-embed-text make smoke-embed
 > **Note:** The US-08 acceptance tests reference `EMBED_MODEL` in one test description.
 > The script reads `EMBEDDING_MODEL` to match `.env.example` and the `Settings` class.
 
+### Generation model (`make smoke-gen`)
+
+Sends a one-line bpy question to the Ollama generation endpoint and prints the model name
+used and the start of the response text. Run this after `make smoke-embed` to verify the
+generation model is loaded and that its printed name is visibly different from the embedding
+model name (proving two distinct models are in use).
+
+```sh
+make smoke-gen
+```
+
+Expected output (values will vary):
+
+```
+model    : qwen2.5-coder:7b
+response : bpy.ops.mesh.primitive_uv_sphere_add()
+```
+
+**Failure modes**
+
+| Exit code | Stderr message | Cause |
+|-----------|----------------|-------|
+| 1 | `cannot reach Ollama at http://localhost:11434: ...` | Ollama is not running |
+| 1 | `Ollama error for model '...': ...` | The model named in `GENERATION_MODEL` has not been pulled |
+| 1 | `empty response from model '...'` | The model returned an empty string |
+
+The environment variable `GENERATION_MODEL` in `.env` controls which model is tested
+(default: `qwen2.5-coder:7b`). Pass it inline to test a different model:
+
+```sh
+GENERATION_MODEL=qwen2.5-coder:7b make smoke-gen
+```
+
+Running `make smoke-embed` then `make smoke-gen` back to back is the definitive check that
+both models are resident: the two `model :` lines will print different names.
+
 ### Service ports
 
 | Service | Host port      |
