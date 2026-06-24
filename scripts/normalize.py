@@ -12,9 +12,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-_HEADER_RE = re.compile(
-    r"\A={80}\n[^\n]+\nGenerated:[^\n]*\nSource:[^\n]*\n={80}\n\n"
-)
+_HEADER_RE = re.compile(r"\A={80}\n[^\n]+\nGenerated:[^\n]*\nSource:[^\n]*\n={80}\n\n")
 
 _BOILERPLATE_SECTION_TITLES: frozenset[str] = frozenset(
     {

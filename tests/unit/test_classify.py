@@ -112,8 +112,12 @@ def test_write_json_produces_valid_json(tmp_path: Path) -> None:
     assert len(records) == 2
     for record in records:
         required_keys = (
-            "filename", "version", "section_slug",
-            "content_type", "rule_applied", "classified_at",
+            "filename",
+            "version",
+            "section_slug",
+            "content_type",
+            "rule_applied",
+            "classified_at",
         )
         for key in required_keys:
             assert key in record

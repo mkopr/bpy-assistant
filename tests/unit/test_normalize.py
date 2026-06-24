@@ -62,9 +62,16 @@ def test_has_intro_boilerplate_false() -> None:
 
 def test_find_boilerplate_end_finds_first_non_boilerplate_separator() -> None:
     lines = [
-        _SEP, "Blender 5.1 Python API Documentation", _SEP, "",
-        _SEP, "Quickstart", _SEP, "",
-        _SEP, "CompositorNode(NodeInternal)",
+        _SEP,
+        "Blender 5.1 Python API Documentation",
+        _SEP,
+        "",
+        _SEP,
+        "Quickstart",
+        _SEP,
+        "",
+        _SEP,
+        "CompositorNode(NodeInternal)",
     ]
     idx = _find_boilerplate_end(lines)
     assert idx == 8
@@ -73,9 +80,18 @@ def test_find_boilerplate_end_finds_first_non_boilerplate_separator() -> None:
 
 def test_find_boilerplate_end_returns_len_for_all_boilerplate() -> None:
     lines = [
-        _SEP, "Blender 5.1 Python API Documentation", _SEP, "",
-        _SEP, "Quickstart", _SEP, "",
-        _SEP, "Advanced", _SEP, "",
+        _SEP,
+        "Blender 5.1 Python API Documentation",
+        _SEP,
+        "",
+        _SEP,
+        "Quickstart",
+        _SEP,
+        "",
+        _SEP,
+        "Advanced",
+        _SEP,
+        "",
     ]
     assert _find_boilerplate_end(lines) == len(lines)
 
@@ -92,8 +108,7 @@ def test_strip_intro_boilerplate_preserves_info_style_file() -> None:
 
 def test_strip_intro_boilerplate_removes_shared_intro() -> None:
     boilerplate = (
-        f"{_SEP}\nBlender 5.1 Python API Documentation\n{_SEP}\n\n"
-        "intro text\n\n"
+        f"{_SEP}\nBlender 5.1 Python API Documentation\n{_SEP}\n\nintro text\n\n"
     )
     real = f"{_SEP}\nCompositorNode(NodeInternal)\n{_SEP}\n\nreal API content\n"
     text = boilerplate + real

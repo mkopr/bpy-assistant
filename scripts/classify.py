@@ -174,11 +174,7 @@ def _render(entries: list[ClassificationEntry], docs_dir: Path) -> str:
     col_type = 20
     col_rule = 25
 
-    header = (
-        f"{'FILE':<{col_file}}"
-        f"{'TYPE':<{col_type}}"
-        f"{'RULE':<{col_rule}}"
-    )
+    header = f"{'FILE':<{col_file}}{'TYPE':<{col_type}}{'RULE':<{col_rule}}"
     sep = "-" * (col_file + col_type + col_rule)
 
     rows: list[str] = []

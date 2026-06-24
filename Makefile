@@ -53,7 +53,9 @@ normalize: ## Clean corpus and write to cleaned_docs/ (idempotent)
 classify: ## Classify cleaned_docs/ files by content type; write classifications.json
 	uv run python scripts/classify.py --docs-dir ../cleaned_docs --output ../classifications.json
 
-lint: ## Check code style and import order (ruff check)
+lint: ## Auto-fix and check code style and import order (ruff check --fix + ruff format)
+	uv run ruff check --fix .
+	uv run ruff format .
 	uv run ruff check .
 
 format: ## Auto-format code (ruff format)
