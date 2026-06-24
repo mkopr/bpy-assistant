@@ -113,6 +113,7 @@ Fields populated from environment variables have no Python-level default, so myp
 - docs/ai/ARCHITECTURE.md
 - docs/ai/CONVENTIONS.md
 - docs/ai/DOMAIN.md
+- docs/ai/CORPUS_PIPELINE.md
 
 ## Personal overrides
 
