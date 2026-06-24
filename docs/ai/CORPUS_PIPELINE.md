@@ -1,14 +1,19 @@
-# Corpus pipeline (P1 US12–US15)
+# Corpus pipeline (P1 US12–US16)
 
-Four offline scripts that prepare raw scraped documentation for ingestion into
+Five offline scripts that prepare raw scraped documentation for ingestion into
 the knowledge base. They run in sequence and each produces the input for the next.
 
 ```
-scrapped_docs/      → inventory  → cleaned_docs/  → classify  → classifications.json  → enrich  → enriched_metadata.json
- (raw .txt files)    (report)     (normalised)      (metadata)                          (symbols/URLs)
+scrapped_docs/      → inventory  → cleaned_docs/  → classify  → classifications.json
+ (raw .txt files)    (report)     (normalised)      (metadata)
+                                                       ↓
+                                                    enrich  → enriched_metadata.json
+                                                       ↓
+                                                    chunk   → chunks.json
+                                                               (ready for US-18 storage)
 ```
 
-All four are invoked via make targets from inside `bpy-assistant/`.
+All five are invoked via make targets from inside `bpy-assistant/`.
 
 ---
 
@@ -20,6 +25,7 @@ All four are invoked via make targets from inside `bpy-assistant/`.
 | 2. Normalisation | `scripts/normalize.py` | `make normalize` | `../cleaned_docs/` directory |
 | 3. Classification | `scripts/classify.py` | `make classify` | `../classifications.json` |
 | 4. Enrichment | `scripts/enrich.py` | `make enrich` | `../enriched_metadata.json` |
+| 5. Chunking | `scripts/chunk.py` | `make chunk` | `../chunks.json` |
 
 ---
 
@@ -99,12 +105,67 @@ Accepted entries are written to `../enriched_metadata.json`.  The script exits
 with code 1 if any entries are rejected and prints a report showing pass/reject
 counts to stdout.
 
+### US-16 · Symbol-boundary chunking (`scripts/chunk.py`)
+
+Reads every `.txt` file in `../cleaned_docs/` together with `../enriched_metadata.json`
+and writes `../chunks.json` — a JSON array of chunk records ready for ingestion into
+the knowledge base (US-18).
+
+**Why symbol-boundary chunking?**
+
+Every cleaned file uses the 80-char `=` separator to delimit self-contained blocks.
+This separator is authoritative: it comes from Blender's own documentation authoring
+system, not from the normalisation script. Each block is one class, one operator group,
+or one concept. Splitting on it produces chunks that are semantically complete without
+any heuristic construction.
+
+This strategy is correct for this corpus because:
+
+- **Query alignment** — Blender assistant queries are symbol-specific ("what parameters
+  does `bpy.ops.mesh.primitive_cube_add` accept?"). One symbol per chunk means a retrieval
+  hit delivers the exact reference entry needed.
+- **Metadata filtering** — `symbol_name` filtering (US-19) is meaningful only when chunk
+  boundaries align to symbol boundaries.
+- **No circular dependency** — the separator is structural signal; no embedding model is
+  needed at chunking time.
+
+**Alternatives rejected:**
+
+| Alternative | Reason rejected |
+|-------------|-----------------|
+| Fixed-size / sliding-window | Cuts symbol definitions at arbitrary character counts |
+| Semantic chunking | Requires the embedding model at pipeline time (circular dependency with US-18); non-deterministic |
+| Sentence splitter | API docs are not grammatical prose; parameter lists must not be split |
+| RecursiveCharacterTextSplitter | Ignores the authoritative separator already present in the text |
+
+**Parameters (all CLI arguments):**
+
+| Flag | Default | Meaning |
+|------|---------|---------|
+| `--cleaned-docs` | `../cleaned_docs` | Directory of cleaned `.txt` files |
+| `--metadata` | `../enriched_metadata.json` | Enriched metadata JSON |
+| `--output` | `../chunks.json` | Output JSON array |
+| `--min-tokens` | `50` | Merge chunks below this estimated token count |
+| `--max-tokens` | `800` | Split chunks above this estimated token count |
+
+Token estimate formula: `len(text) // 4` (char/4 approximation for BERT-style tokenizers).
+
+**Algorithm:**
+1. Split each file on `\n================...================\n` (80 `=` chars).
+2. Discard title-only segments (no `# ` heading); content segments already include the heading.
+3. Merge consecutive thin segments (below `--min-tokens`) forward into the next segment.
+4. Split thick segments (above `--max-tokens`) at paragraph (`\n\n`) boundaries; fall back to line boundaries if a paragraph sub-chunk is still too large.
+5. Assign chunk IDs: `{section_slug}-{NNNN}` (zero-padded, per-file index).
+6. Each chunk record carries: `chunk_id`, `filename`, `chunk_index`, `text`, `token_estimate`, and the five inherited metadata fields (`symbol_name`, `version`, `source_url`, `content_type`, `section_slug`), plus `chunked_at` (ISO 8601 UTC).
+
+**Expected output for the 13-file corpus (default parameters):**
+total ≈ 4 000–4 900 chunks, median ≈ 300 tokens, max < 2 000 tokens.
+
 ---
 
 ## How to use
 
-Run from `bpy-assistant/` with services up and the venv activated (`make install`
-should already have done this):
+Run from `bpy-assistant/` with the venv activated (`make install` should already have done this):
 
 ```bash
 # Step 1 — inspect what is in the corpus (stdout only, nothing written)
@@ -118,15 +179,18 @@ make classify
 
 # Step 4 — enrich classifications (reads ../classifications.json, writes ../enriched_metadata.json)
 make enrich
+
+# Step 5 — chunk cleaned docs (reads ../cleaned_docs/ + ../enriched_metadata.json, writes ../chunks.json)
+make chunk
 ```
 
 Each step is independent and can be re-run at any time without side-effects on
-the others (inventory is read-only; normalize is idempotent; classify overwrites
-the JSON).
+the others (inventory is read-only; normalize is idempotent; classify/enrich/chunk
+overwrite their output files).
 
 ### Passing custom paths
 
-All three scripts accept `--help` for the full option list.  Common overrides:
+All scripts accept `--help` for the full option list.  Common overrides:
 
 ```bash
 # Inventory a non-default corpus directory
@@ -137,14 +201,17 @@ uv run python scripts/normalize.py --docs-dir /path/to/scrapped_docs --output-di
 
 # Classify from a custom cleaned dir and write JSON elsewhere
 uv run python scripts/classify.py --docs-dir /path/to/cleaned_docs --output /path/to/out.json
+
+# Chunk with non-default thresholds
+uv run python scripts/chunk.py --min-tokens 30 --max-tokens 600 --output /path/to/chunks.json
 ```
 
 ### Tests
 
-Unit tests cover all three scripts and do not require running services:
+Unit tests cover all five scripts and do not require running services:
 
 ```bash
 make test-unit
 # or individually
-uv run pytest tests/unit/test_inventory.py tests/unit/test_normalize.py tests/unit/test_classify.py tests/unit/test_enrich.py -v
+uv run pytest tests/unit/test_inventory.py tests/unit/test_normalize.py tests/unit/test_classify.py tests/unit/test_enrich.py tests/unit/test_chunk.py -v
 ```

@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs logs-tail test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich lint format typecheck ci clean
+.PHONY: help install up down logs logs-tail test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk lint format typecheck ci clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -55,6 +55,9 @@ classify: ## Classify cleaned_docs/ files by content type; write classifications
 
 enrich: ## Enrich classifications.json with symbol names and URLs; write enriched_metadata.json
 	uv run python scripts/enrich.py --classifications ../classifications.json --output ../enriched_metadata.json
+
+chunk: ## Split cleaned_docs/ into embedding-ready chunks; write chunks.json
+	uv run python scripts/chunk.py
 
 lint: ## Auto-fix and check code style and import order (ruff check --fix + ruff format)
 	uv run ruff check --fix .

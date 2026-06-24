@@ -48,15 +48,27 @@ the first 200 characters of the response. Running both smoke tests back to back 
 that the two printed model names differ confirms that `OLLAMA_MAX_LOADED_MODELS=2` is working
 and both models fit within the VRAM budget.
 
+## Corpus pipeline (offline, P1)
+
+| Step | Script | Make target | Output |
+|------|--------|-------------|--------|
+| 1. Inventory | `scripts/inventory.py` | `make inventory` | Plain-text report to stdout |
+| 2. Normalisation | `scripts/normalize.py` | `make normalize` | `../cleaned_docs/` |
+| 3. Classification | `scripts/classify.py` | `make classify` | `../classifications.json` |
+| 4. Enrichment | `scripts/enrich.py` | `make enrich` | `../enriched_metadata.json` |
+| 5. Chunking | `scripts/chunk.py` | `make chunk` | `../chunks.json` |
+
+See `docs/ai/CORPUS_PIPELINE.md` for full details on each step.
+
 ## Ingestion data flow
 
 ```
 scraped txt + manual docs
-  → metadata enrichment (FQ symbol, Blender version, source URL, content type)
-  → chunking (sub-split large pages; attach parent symbol context to small ones)
+  → inventory / normalise / classify / enrich (corpus pipeline)
+  → chunk (symbol-boundary split → chunks.json)
   → introspection merge against pinned Blender bpy module
   → embed with bounded concurrency (asyncio.Semaphore)
-  → upsert to Qdrant with original text + metadata
+  → upsert to Qdrant with original text + metadata (chunks.json is the input)
 ```
 
 Runs as arq background jobs; the API is not blocked during ingestion.
@@ -99,6 +111,14 @@ PreToolUse hook blocks direct bpy invocations that bypass this path.
 `OLLAMA_MAX_LOADED_MODELS=2` (see Models section above). Concurrency is bounded by a
 semaphore initialised in lifespan. Context window is capped at `OLLAMA_CONTEXT_WINDOW=8192`
 tokens to stay within the VRAM budget.
+
+**Symbol-boundary chunking** — chunks align to the 80-char `=` separator that Blender's own
+documentation system places between every class, operator group, and module entry. This is the
+same boundary a developer would draw manually: one symbol, one chunk. Fixed-size and
+sliding-window approaches are rejected because they cut symbol definitions at arbitrary
+character counts. Semantic chunking is rejected because it creates a circular dependency with
+the embedding model used at index time. The separator-based approach is deterministic,
+reversible, and requires no external model at pipeline time.
 
 **One version per index** — each Qdrant collection is pinned to a single Blender version.
 Mixing versions reproduces the API-drift problem the project exists to solve.
