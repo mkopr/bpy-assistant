@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs logs-tail test-unit test-integration test pull-models smoke-embed smoke-gen smoke lint format typecheck ci clean
+.PHONY: help install up down logs logs-tail test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize lint format typecheck ci clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -43,6 +43,12 @@ smoke-gen: ## Smoke-test the Ollama generation endpoint (stack must be running a
 	uv run python scripts/smoke_gen.py
 
 smoke: smoke-embed smoke-gen ## Run all smoke tests
+
+inventory: ## Print corpus inventory report for scrapped_docs/
+	uv run python scripts/inventory.py
+
+normalize: ## Clean corpus and write to cleaned_docs/ (idempotent)
+	uv run python scripts/normalize.py
 
 lint: ## Check code style and import order (ruff check)
 	uv run ruff check .
