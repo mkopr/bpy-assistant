@@ -59,19 +59,18 @@ enrich: ## Enrich classifications.json with symbol names and URLs; write enriche
 chunk: ## Split cleaned_docs/ into embedding-ready chunks; write chunks.json
 	uv run python scripts/chunk.py
 
-lint: ## Auto-fix and check code style and import order (ruff check --fix + ruff format)
-	uv run ruff check --fix .
-	uv run ruff format .
+lint: ## Check code style and imports — read-only gate (run format first to auto-fix)
 	uv run ruff check .
 
-format: ## Auto-format code (ruff format)
+format: ## Auto-format and auto-fix code (ruff format + ruff check --fix; always succeeds)
 	uv run ruff format .
+	uv run ruff check --fix . || true
 
 typecheck: ## Run mypy in strict mode
 	uv run mypy app --strict --explicit-package-bases
 
-ci: ## Run lint -> typecheck -> test in order; fail fast on first error
-	$(MAKE) lint && $(MAKE) typecheck && $(MAKE) test
+ci: ## Auto-fix then lint + typecheck + test; fail fast on first unresolved error
+	$(MAKE) format && $(MAKE) lint && $(MAKE) typecheck && $(MAKE) test
 
 clean: ## Remove pycache, .pytest_cache, .mypy_cache, .ruff_cache, and coverage files
 	find . -type d -name '__pycache__' -exec rm -rf {} +
