@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs logs-tail test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk lint format typecheck ci clean
+.PHONY: help install up down logs logs-tail test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect lint format typecheck ci clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -58,6 +58,9 @@ enrich: ## Enrich classifications.json with symbol names and URLs; write enriche
 
 chunk: ## Split cleaned_docs/ into embedding-ready chunks; write chunks.json
 	uv run python scripts/chunk.py
+
+introspect: ## Run live Blender introspection; write introspected_chunks.json
+	uv run python scripts/introspect.py
 
 lint: ## Check code style and imports — read-only gate (run format first to auto-fix)
 	uv run ruff check .
