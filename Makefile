@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs logs-tail test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize lint format typecheck ci clean
+.PHONY: help install up down logs logs-tail test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify lint format typecheck ci clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -49,6 +49,9 @@ inventory: ## Print corpus inventory report for scrapped_docs/
 
 normalize: ## Clean corpus and write to cleaned_docs/ (idempotent)
 	uv run python scripts/normalize.py
+
+classify: ## Classify cleaned_docs/ files by content type; write classifications.json
+	uv run python scripts/classify.py --docs-dir ../cleaned_docs --output ../classifications.json
 
 lint: ## Check code style and import order (ruff check)
 	uv run ruff check .
