@@ -1,4 +1,4 @@
-# Corpus pipeline (P1 US12–US16)
+# Corpus pipeline (P1 US12–US17)
 
 Five offline scripts that prepare raw scraped documentation for ingestion into
 the knowledge base. They run in sequence and each produces the input for the next.
@@ -9,11 +9,12 @@ scrapped_docs/      → inventory  → cleaned_docs/  → classify  → classifi
                                                        ↓
                                                     enrich  → enriched_metadata.json
                                                        ↓
-                                                    chunk   → chunks.json
-                                                               (ready for US-18 storage)
+                                                    chunk   → chunks.json ─────────┐
+                                                                                    ├→ US-18
+Blender binary ─→ introspect ──────────────────────────────→ introspected_chunks.json ┘
 ```
 
-All five are invoked via make targets from inside `bpy-assistant/`.
+All scripts are invoked via make targets from inside `bpy-assistant/`.
 
 ---
 
@@ -26,6 +27,7 @@ All five are invoked via make targets from inside `bpy-assistant/`.
 | 3. Classification | `scripts/classify.py` | `make classify` | `../classifications.json` |
 | 4. Enrichment | `scripts/enrich.py` | `make enrich` | `../enriched_metadata.json` |
 | 5. Chunking | `scripts/chunk.py` | `make chunk` | `../chunks.json` |
+| 6. Live introspection | `scripts/introspect.py` | `make introspect` | `../introspected_chunks.json` |
 
 ---
 
@@ -161,6 +163,61 @@ Token estimate formula: `len(text) // 4` (char/4 approximation for BERT-style to
 **Expected output for the 13-file corpus (default parameters):**
 total ≈ 4 000–4 900 chunks, median ≈ 300 tokens, max < 2 000 tokens.
 
+### US-17 · Live API introspection (`scripts/introspect.py`)
+
+Two-phase design: an inner script (`scripts/_bpy_introspect_inner.py`) runs
+inside a headless Blender process and walks `bpy.types`, `bpy.ops`, `bpy.props`,
+and `bpy.utils` via the RNA API; an outer orchestrator calls Blender as a
+subprocess, reads the raw dump, formats each entry into the chunk schema, and
+writes `../introspected_chunks.json`.
+
+This file is kept **separate from** `chunks.json` — the `"introspect-"` prefix
+on every `chunk_id` and `section_slug` is the discriminator that prevents any
+silent collision when US-18 loads both files.
+
+**Why introspection is needed:** scraped docs may drift from the installed
+Blender version. The inner script reads directly from `bpy.app.version_string`
+and the live RNA metadata, so every entry is guaranteed to match the binary on
+disk.
+
+**Blender binary resolution (probe order):**
+1. `--blender PATH` CLI argument
+2. `BLENDER_BIN` environment variable
+3. `which blender` (PATH search)
+4. `/usr/bin/blender`
+5. `/usr/local/bin/blender`
+
+Exit code 1 with an actionable message if none are found.
+
+**Parameters:**
+
+| Flag | Default | Meaning |
+|------|---------|---------|
+| `--blender` | auto-detect | Path to Blender executable |
+| `--output` | `../introspected_chunks.json` | Output file |
+| `--min-tokens` | `50` | Merge thin entries (same as `chunk.py`) |
+| `--max-tokens` | `800` | Split thick entries (same as `chunk.py`) |
+
+**Chunk schema fields unique to introspected entries:**
+
+| Field | Value |
+|-------|-------|
+| `filename` | `"live_introspection"` (synthetic) |
+| `source_url` | `""` (no stable URL for live introspection) |
+| `section_slug` | `"introspect-bpy-types"` / `"introspect-bpy-ops"` / etc. |
+| `chunk_id` | `"introspect-bpy-types-0042"` etc. |
+| `version` | Trimmed to `"X.Y"` from `bpy.app.version_string` |
+
+**Expected entry counts (Blender 5.x full install):**
+
+| Section | Expected |
+|---------|----------|
+| `introspect-bpy-types` | ~700–900 |
+| `introspect-bpy-ops` | ~1 000–1 200 |
+| `introspect-bpy-props` | ~10 |
+| `introspect-bpy-utils` | ~40–60 |
+| **Total** | **> 1 500** |
+
 ---
 
 ## How to use
@@ -182,11 +239,16 @@ make enrich
 
 # Step 5 — chunk cleaned docs (reads ../cleaned_docs/ + ../enriched_metadata.json, writes ../chunks.json)
 make chunk
+
+# Step 6 — live introspection (requires Blender; writes ../introspected_chunks.json)
+make introspect
+# or with an explicit binary:
+BLENDER_BIN=/path/to/blender make introspect
 ```
 
 Each step is independent and can be re-run at any time without side-effects on
 the others (inventory is read-only; normalize is idempotent; classify/enrich/chunk
-overwrite their output files).
+overwrite their output files; introspect is idempotent for a given Blender install).
 
 ### Passing custom paths
 
@@ -208,10 +270,12 @@ uv run python scripts/chunk.py --min-tokens 30 --max-tokens 600 --output /path/t
 
 ### Tests
 
-Unit tests cover all five scripts and do not require running services:
+Unit tests cover all six scripts and do not require running services or Blender:
 
 ```bash
 make test-unit
 # or individually
-uv run pytest tests/unit/test_inventory.py tests/unit/test_normalize.py tests/unit/test_classify.py tests/unit/test_enrich.py tests/unit/test_chunk.py -v
+uv run pytest tests/unit/test_inventory.py tests/unit/test_normalize.py \
+    tests/unit/test_classify.py tests/unit/test_enrich.py tests/unit/test_chunk.py \
+    tests/unit/test_introspect.py -v
 ```

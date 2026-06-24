@@ -27,6 +27,8 @@ All entry points are make targets — never run tools directly.
 | `make format`       | Auto-format and auto-fix code (ruff format + ruff check --fix; always succeeds) |
 | `make typecheck`    | mypy strict (requires --explicit-package-bases)|
 | `make ci`           | format → lint + typecheck + test (CI gate)   |
+| `make chunk`        | Split cleaned_docs/ into embedding-ready chunks; write chunks.json |
+| `make introspect`   | Live Blender introspection; write introspected_chunks.json (needs `BLENDER_BIN` or Blender in PATH) |
 | `make clean`        | Remove build artefacts and caches            |
 
 ## Rules
