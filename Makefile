@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs logs-tail test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect lint format typecheck ci clean
+.PHONY: help install up down logs logs-tail test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect index lint format typecheck ci clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -61,6 +61,9 @@ chunk: ## Split cleaned_docs/ into embedding-ready chunks; write chunks.json
 
 introspect: ## Run live Blender introspection; write introspected_chunks.json
 	uv run python scripts/introspect.py
+
+index: ## Embed chunks and upsert into Qdrant knowledge base (stack must be running, models pulled)
+	uv run python scripts/index.py
 
 lint: ## Check code style and imports — read-only gate (run format first to auto-fix)
 	uv run ruff check .

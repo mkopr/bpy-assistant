@@ -9,9 +9,9 @@ scrapped_docs/      → inventory  → cleaned_docs/  → classify  → classifi
                                                        ↓
                                                     enrich  → enriched_metadata.json
                                                        ↓
-                                                    chunk   → chunks.json ─────────┐
-                                                                                    ├→ US-18
-Blender binary ─→ introspect ──────────────────────────────→ introspected_chunks.json ┘
+                                                    chunk   → chunks.json ──────────────────────────────────┐
+                                                                                                             ├→ index → Qdrant collection bpy-{version}
+Blender binary ─→ introspect ──────────────────────────────→ introspected_chunks.json (optional) ───────────┘
 ```
 
 All scripts are invoked via make targets from inside `bpy-assistant/`.
@@ -28,6 +28,7 @@ All scripts are invoked via make targets from inside `bpy-assistant/`.
 | 4. Enrichment | `scripts/enrich.py` | `make enrich` | `../enriched_metadata.json` |
 | 5. Chunking | `scripts/chunk.py` | `make chunk` | `../chunks.json` |
 | 6. Live introspection | `scripts/introspect.py` | `make introspect` | `../introspected_chunks.json` |
+| 7. Knowledge base storage | `scripts/index.py` | `make index` | Qdrant collection `bpy-{version}` |
 
 ---
 
@@ -218,6 +219,63 @@ Exit code 1 with an actionable message if none are found.
 | `introspect-bpy-utils` | ~40–60 |
 | **Total** | **> 1 500** |
 
+### US-18 · Knowledge base storage (`scripts/index.py`)
+
+Reads `../chunks.json` (required) and `../introspected_chunks.json` (optional),
+embeds each chunk via Ollama, and upserts all chunks into a Qdrant collection.
+
+**Input files**
+
+| File | Required | Source |
+|------|----------|--------|
+| `../chunks.json` | yes | `make chunk` |
+| `../introspected_chunks.json` | no | `make introspect` |
+
+If the introspected file is absent the script prints a notice to stderr and continues
+with the scraped chunks only.
+
+**Collection name derivation**
+
+`_collection_name(version)` maps the `version` field of the first chunk to a Qdrant
+collection name: `"5.1"` → `"bpy-5-1"`, `"4"` → `"bpy-4"`, `"5.1.2"` → `"bpy-5-1-2"`.
+Override with `--collection` if needed.
+
+**Re-index strategy**
+
+Drop and recreate the collection from scratch on every run.  For 6000–8000 chunks this
+completes in seconds, guarantees no orphaned entries, and eliminates all diff-tracking logic.
+
+**Vector size probing**
+
+Before creating the collection the script embeds a single probe text and reads
+`len(embeddings[0])`.  This works with any future model change without touching source code.
+
+**Payload indices**
+
+After collection creation the script creates Qdrant keyword payload indices on
+`symbol_name`, `version`, `content_type`, `section_slug`, and `filename`.  These enable
+exact-match metadata filter queries (`symbol_name == "bmesh"`) without a vector similarity
+step — the Qdrant-recommended approach for lookup-by-attribute retrieval.
+
+**Batch size**
+
+Default `--batch-size 32`.  Avoids per-chunk HTTP round-trips; 32 fits typical Ollama
+memory limits.  On embed failure the batch is skipped and its chunks counted in `skipped`.
+
+**Summary output**
+
+Stdout: collection name, written count, skipped count (omitted when 0).
+Stderr: one progress line per batch, then connection summary.
+Exit code 1 if any chunks were skipped.
+
+**Make target**
+
+```bash
+make index
+```
+
+Stack must be running (`make up`) and models pulled (`make pull-models`) before indexing.
+
 ---
 
 ## How to use
@@ -244,6 +302,9 @@ make chunk
 make introspect
 # or with an explicit binary:
 BLENDER_BIN=/path/to/blender make introspect
+
+# Step 7 — embed and upsert into Qdrant (stack must be running and models pulled)
+make index
 ```
 
 Each step is independent and can be re-run at any time without side-effects on
@@ -277,5 +338,5 @@ make test-unit
 # or individually
 uv run pytest tests/unit/test_inventory.py tests/unit/test_normalize.py \
     tests/unit/test_classify.py tests/unit/test_enrich.py tests/unit/test_chunk.py \
-    tests/unit/test_introspect.py -v
+    tests/unit/test_introspect.py tests/unit/test_index.py -v
 ```
