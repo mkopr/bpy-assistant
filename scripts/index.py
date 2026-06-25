@@ -38,6 +38,9 @@ from qdrant_client.http.models import (
     Distance,
     PayloadSchemaType,
     PointStruct,
+    TextIndexParams,
+    TextIndexType,
+    TokenizerType,
     VectorParams,
 )
 
@@ -132,6 +135,17 @@ def _create_payload_indices(qdrant: QdrantClient, name: str) -> None:
             field_name=field,
             field_schema=PayloadSchemaType.KEYWORD,
         )
+    qdrant.create_payload_index(
+        collection_name=name,
+        field_name="text",
+        field_schema=TextIndexParams(
+            type=TextIndexType.TEXT,
+            tokenizer=TokenizerType.WORD,
+            min_token_len=2,
+            max_token_len=40,
+            lowercase=True,
+        ),
+    )
 
 
 def main() -> None:
