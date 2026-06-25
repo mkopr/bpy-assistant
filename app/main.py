@@ -16,7 +16,10 @@ from app.retrieval.router import router as retrieval_router
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     settings = get_settings()
     app.state.qdrant = AsyncQdrantClient(url=settings.qdrant_url)
-    app.state.ollama = httpx.AsyncClient(base_url=settings.ollama_base_url)
+    app.state.ollama = httpx.AsyncClient(
+        base_url=settings.ollama_base_url,
+        timeout=httpx.Timeout(120.0),
+    )
     try:
         yield
     finally:
