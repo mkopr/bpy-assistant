@@ -81,8 +81,10 @@ user question
   → fan out: dense search (Qdrant HNSW) || sparse search (BM25) — concurrent
   → reciprocal-rank-fusion (RRF) merge
   → cross-encoder re-rank of top-k candidates
-  → assemble prompt: system / retrieved context (hard token budget) / question
-  → stream tokens to caller over SSE
+  → assemble grounded prompt (hard token budget, no background knowledge)
+  → POST /api/generate (Ollama qwen2.5-coder:7b, stream=False)
+  → return AskResponse: answer + citations list (chunk_id, symbol_name, source_url)
+  → found=False path: return decline phrase immediately, no LLM call
 ```
 
 ## Key decisions
