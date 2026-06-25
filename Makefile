@@ -11,12 +11,31 @@ help: ## Show available targets
 install: ## Create .venv and install all dependencies (pinned via uv.lock)
 	uv sync --python 3.13 --extra dev
 
-up: ## Start all services in detached mode and wait for health checks
+up: ## Start all services in detached mode; prints live health status every 5 s
 	@test -f .env || (echo "ERROR: .env file not found. Copy .env.example to .env and fill in values."; exit 1)
-	docker compose up -d --wait
+	docker compose up -d --progress plain
+	@echo ""
+	@echo "--- polling health checks (every 5 s, timeout 300 s) ---"
+	@elapsed=0; \
+	while [ $$elapsed -lt 300 ]; do \
+		echo "[$$elapsed s]"; \
+		docker compose ps; \
+		echo ""; \
+		if ! docker compose ps --format '{{.Status}}' 2>/dev/null | grep -qE 'starting|unhealthy'; then \
+			echo "--- all services healthy ---"; \
+			exit 0; \
+		fi; \
+		sleep 5; \
+		elapsed=$$((elapsed + 5)); \
+	done; \
+	echo "ERROR: timed out after 300 s — check logs with: make logs"; \
+	docker compose ps; \
+	exit 1
 
 down: ## Stop and remove containers (volumes are preserved)
-	docker compose down
+	@echo "--- stopping containers ---"
+	docker compose down --remove-orphans
+	@echo "--- done ---"
 
 logs: ## Tail logs from all services (Ctrl-C to stop)
 	docker compose logs -f
