@@ -24,4 +24,5 @@ async def search(
         qdrant=qdrant,
         ollama=ollama,
         embedding_model=settings.embedding_model,
+        rerank=body.rerank,
     )

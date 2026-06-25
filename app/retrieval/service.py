@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from qdrant_client import AsyncQdrantClient
 from qdrant_client.models import Record, ScoredPoint
 
+from app.retrieval.reranker import rerank as rerank_candidates
 from app.retrieval.schemas import ChunkResult, SearchResponse
 
 
@@ -131,6 +132,7 @@ async def hybrid_search(
     qdrant: AsyncQdrantClient,
     ollama: httpx.AsyncClient,
     embedding_model: str,
+    rerank: bool = True,
 ) -> SearchResponse:
     collection = _collection_name(version)
     over_fetch = limit * 3
@@ -153,4 +155,14 @@ async def hybrid_search(
         raise
 
     merged = _rrf_merge(dense_hits, keyword_hits, limit)
+    pre_rank_ids: list[str] = [r.chunk_id for r in merged]
+
+    if rerank:
+        reranked, latency_ms = rerank_candidates(query, merged)
+        return SearchResponse(
+            query=query,
+            results=reranked,
+            rerank_latency_ms=latency_ms,
+            pre_rank_ids=pre_rank_ids,
+        )
     return SearchResponse(query=query, results=merged)

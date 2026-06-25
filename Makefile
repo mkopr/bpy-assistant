@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs logs-tail test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect index lint format typecheck ci clean
+.PHONY: help install up down logs logs-tail test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect index eval-rerank lint format typecheck ci clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -13,7 +13,7 @@ install: ## Create .venv and install all dependencies (pinned via uv.lock)
 
 up: ## Start all services in detached mode; prints live health status every 5 s
 	@test -f .env || (echo "ERROR: .env file not found. Copy .env.example to .env and fill in values."; exit 1)
-	docker compose up -d --progress plain
+	docker compose up -d
 	@echo ""
 	@echo "--- polling health checks (every 5 s, timeout 300 s) ---"
 	@elapsed=0; \
@@ -53,13 +53,13 @@ test: ## Run full test suite with combined coverage report
 	uv run pytest tests/ -v
 
 pull-models: ## Pull Ollama embedding and generation models (idempotent)
-	bash scripts/pull_models.sh
+	OLLAMA_BASE_URL=http://localhost:11434 bash scripts/pull_models.sh
 
 smoke-embed: ## Smoke-test the Ollama embedding endpoint (stack must be running and models pulled)
-	uv run python scripts/smoke_embed.py
+	OLLAMA_BASE_URL=http://localhost:11434 uv run python scripts/smoke_embed.py
 
 smoke-gen: ## Smoke-test the Ollama generation endpoint (stack must be running and models pulled)
-	uv run python scripts/smoke_gen.py
+	OLLAMA_BASE_URL=http://localhost:11434 uv run python scripts/smoke_gen.py
 
 smoke: smoke-embed smoke-gen ## Run all smoke tests
 
@@ -82,7 +82,10 @@ introspect: ## Run live Blender introspection; write introspected_chunks.json
 	uv run python scripts/introspect.py
 
 index: ## Embed chunks and upsert into Qdrant knowledge base (stack must be running, models pulled)
-	uv run python scripts/index.py
+	OLLAMA_BASE_URL=http://localhost:11434 QDRANT_URL=http://localhost:6333 uv run python scripts/index.py
+
+eval-rerank: ## Compare pre- and post-rerank top-5 for 5 fixed queries (stack must be running and indexed)
+	uv run python scripts/eval_rerank.py
 
 lint: ## Check code style and imports — read-only gate (run format first to auto-fix)
 	uv run ruff check .

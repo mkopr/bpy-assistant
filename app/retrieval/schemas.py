@@ -5,6 +5,7 @@ class SearchRequest(BaseModel):
     query: str
     version: str
     limit: int = 10
+    rerank: bool = True
 
 
 class ChunkResult(BaseModel):
@@ -20,3 +21,5 @@ class ChunkResult(BaseModel):
 class SearchResponse(BaseModel):
     query: str
     results: list[ChunkResult]
+    rerank_latency_ms: float | None = None
+    pre_rank_ids: list[str] | None = None

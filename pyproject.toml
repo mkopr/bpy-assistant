@@ -9,6 +9,7 @@ dependencies = [
     "httpx",
     "qdrant-client",
     "pydantic-settings",
+    "rank-bm25>=0.2.2",
 ]
 
 [project.optional-dependencies]
