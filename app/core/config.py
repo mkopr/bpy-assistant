@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     generation_model: str = "qwen2.5-coder:7b"
     ollama_max_loaded_models: int = 2
     ollama_context_window: int = 8192
+    redis_url: str = "redis://localhost:6379"
+    worker_concurrency: int = 1
 
 
 @lru_cache

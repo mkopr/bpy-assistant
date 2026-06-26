@@ -10,6 +10,7 @@ dependencies = [
     "qdrant-client",
     "pydantic-settings",
     "rank-bm25>=0.2.2",
+    "arq>=0.26",
 ]
 
 [project.optional-dependencies]

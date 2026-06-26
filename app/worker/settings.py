@@ -1,0 +1,36 @@
+import logging
+from typing import Any
+
+import httpx
+from arq.connections import RedisSettings
+from qdrant_client import AsyncQdrantClient
+
+from app.core.config import get_settings
+from app.worker.tasks import ingest_chunks
+
+logger = logging.getLogger(__name__)
+
+
+async def startup(ctx: dict[str, Any]) -> None:
+    settings = get_settings()
+    ctx["qdrant"] = AsyncQdrantClient(url=settings.qdrant_url)
+    ctx["ollama"] = httpx.AsyncClient(
+        base_url=settings.ollama_base_url,
+        timeout=httpx.Timeout(120.0),
+    )
+    logger.info("worker connected to Redis and ready to receive jobs")
+
+
+async def shutdown(ctx: dict[str, Any]) -> None:
+    await ctx["ollama"].aclose()
+    await ctx["qdrant"].close()
+
+
+class WorkerSettings:
+    functions = [ingest_chunks]
+    on_startup = startup
+    on_shutdown = shutdown
+    redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
+    max_jobs = get_settings().worker_concurrency
+    job_timeout = 3600
+    keep_result = 3600

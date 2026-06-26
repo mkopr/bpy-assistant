@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs logs-tail test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect index eval-rerank lint format typecheck ci clean
+.PHONY: help install up down logs logs-tail worker test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect index eval-rerank lint format typecheck ci clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -36,6 +36,9 @@ down: ## Stop and remove containers (volumes are preserved)
 	@echo "--- stopping containers ---"
 	docker compose down --remove-orphans
 	@echo "--- done ---"
+
+worker: ## Start the arq background ingestion worker (Redis must be running)
+	REDIS_URL=redis://localhost:6379 uv run arq app.worker.settings.WorkerSettings
 
 logs: ## Tail logs from all services (Ctrl-C to stop)
 	docker compose logs -f

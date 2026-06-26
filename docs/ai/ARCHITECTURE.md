@@ -8,8 +8,24 @@
 | Qdrant                   | 6333             | `qdrant/qdrant:v1.13.6`     | `GET /readyz`           | Yes (named volume)  |
 | Redis                    | 6379             | `redis:7.4-alpine`          | `redis-cli ping`        | Yes (named volume)  |
 | Ollama                   | 11434            | `ollama/ollama:latest`      | `GET /api/version`      | Yes (named volume)  |
+| arq worker               | n/a (standalone) | `make worker`               | startup log line        | No                  |
 | MCP server               | stdio/SSE        | —                           | —                       | No                  |
 | Headless Blender sandbox | n/a (subprocess) | —                           | —                       | No                  |
+
+### arq background worker
+
+The arq worker is a standalone Python process started with `make worker` that runs independently
+of the FastAPI API. It connects to the same Redis instance used by the API, polls for queued
+ingestion jobs, and processes each job by calling Ollama to embed chunks and upserting them to
+Qdrant. The API is responsible only for enqueuing jobs; it never runs ingestion logic directly.
+
+Crash recovery is handled by arq's Redis-backed job state tracking combined with idempotent
+Qdrant upsert operations. If the worker dies mid-job, arq re-queues the job after `job_timeout`
+seconds. Because Qdrant upsert overwrites existing points with the same ID, re-running the job
+never creates duplicates.
+
+Worker startup logs confirm Redis connectivity with the message
+`worker connected to Redis and ready to receive jobs` before entering the poll loop.
 
 ### Volume persistence
 

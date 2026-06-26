@@ -57,6 +57,19 @@ Model-generated bpy runs inside this isolated subprocess; the host file system a
 module to augment chunk metadata with verified symbol signatures and availability flags.
 Ensures indexed metadata reflects the actual API at that version.
 
+**arq worker** — a standalone Python process that connects to Redis on startup, polls for queued
+jobs, and executes them by calling Ollama for embedding and Qdrant for storage. Started with
+`make worker`. Runs independently of the FastAPI API process and shares no in-process state
+with it.
+
+**background job** — a unit of ingestion work (a batch of chunks with a target collection name)
+enqueued in Redis by the API and processed asynchronously by the arq worker. The submitter
+receives a confirmation immediately; processing happens after the API response returns.
+
 **bpy.ops context trap** — `bpy.ops` operators require a UI context (window, area, region) and
 raise `RuntimeError` when called headless. Prefer `bpy.data` API calls, which work without a
 UI context. A common failure mode when generating bpy scripts for headless execution.
+
+**job queue** — the Redis-backed list of pending and in-progress ingestion jobs managed by the
+arq library. The API writes to the queue; the worker reads from it. Redis persistence ensures
+jobs survive both API and worker restarts.
