@@ -118,6 +118,18 @@ Fields populated from environment variables have no Python-level default, so myp
 - docs/ai/DOMAIN.md
 - docs/ai/CORPUS_PIPELINE.md
 
+## Key routes
+
+`POST /api/v1/ask` returns `Content-Type: text/event-stream` (SSE). Event types: `token` (one
+per non-empty Ollama token), `done` (full citation list), `not_found` (empty retrieval, no LLM
+call). Test manually with:
+
+```bash
+curl -N -X POST http://localhost:8000/api/v1/ask \
+  -H "Content-Type: application/json" \
+  -d '{"query":"how do I add a cube?","version":"5.1","limit":5}'
+```
+
 ## Personal overrides
 
 Local overrides (API keys, personal preferences) go in a gitignored local file or an

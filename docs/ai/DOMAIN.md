@@ -81,3 +81,17 @@ an unhandled exception). The state is derived from arq's `Job.status()` for the 
 value and `Job.result_info().success` to distinguish complete from failed. Running progress
 (chunks done vs. total) is stored in the Redis hash `arq:job_progress:{job_id}` with a 7200 s
 TTL and read atomically by the status endpoint.
+
+**SSE (Server-Sent Events)** — a browser-native protocol for one-way server-to-client push over a
+single long-lived HTTP connection. The wire format is plain text: each event is an `event: TYPE`
+line followed by a `data: JSON` line followed by a blank line. Content-Type is `text/event-stream`.
+In this project SSE is used on `POST /api/v1/ask` to stream generation tokens to the client as
+they arrive from Ollama.
+
+**time-to-first-token** — the elapsed wall-clock time from the moment the client sends the `POST
+/api/v1/ask` request until it receives the first `event: token` event. For this project the
+dominant components are hybrid retrieval latency (concurrent dense + sparse via asyncio.gather,
+typically 45 ms on a local stack) plus Ollama's prefill latency (time to process the full
+prompt before generating the first output token, proportional to prompt token count).
+Streaming generation makes this metric observable; in the non-streaming path it was hidden
+inside total response latency.

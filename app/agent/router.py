@@ -1,23 +1,26 @@
+from __future__ import annotations
+
 import httpx
 from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
 from qdrant_client import AsyncQdrantClient
 
-from app.agent.schemas import AskRequest, AskResponse
-from app.agent.service import generate_grounded
+from app.agent.schemas import AskRequest
+from app.agent.service import generate_stream, prepare_generation
 from app.core.config import Settings, get_settings
 from app.core.dependencies import get_ollama, get_qdrant
 
 router = APIRouter()
 
 
-@router.post("/ask", response_model=AskResponse)
+@router.post("/ask")
 async def ask(
     body: AskRequest,
     qdrant: AsyncQdrantClient = Depends(get_qdrant),
     ollama: httpx.AsyncClient = Depends(get_ollama),
     settings: Settings = Depends(get_settings),
-) -> AskResponse:
-    return await generate_grounded(
+) -> StreamingResponse:
+    found, prompt, citations = await prepare_generation(
         query=body.query,
         version=body.version,
         limit=body.limit,
@@ -25,4 +28,9 @@ async def ask(
         qdrant=qdrant,
         ollama=ollama,
         settings=settings,
+    )
+    return StreamingResponse(
+        generate_stream(found, prompt, citations, ollama, settings),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

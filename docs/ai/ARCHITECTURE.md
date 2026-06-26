@@ -141,6 +141,22 @@ scraped txt + manual docs
 
 Runs as arq background jobs; the API is not blocked during ingestion.
 
+## SSE event schema for /api/v1/ask
+
+The endpoint returns `Content-Type: text/event-stream`. Three event types are emitted.
+
+`event: token`   `data: {"text": "<one or more characters>"}`
+— One event per non-empty token received from Ollama. Emitted before generation finishes.
+  Time-to-first-token is the round-trip for retrieval plus the time to the first Ollama token.
+
+`event: done`    `data: {"citations": [{"chunk_id": "...", "symbol_name": "...", "source_url": "..."}]}`
+— Emitted once after all tokens are received. Contains the full citation list for chunks
+  that fit within the token budget. Always the last event on a successful generation path.
+
+`event: not_found`   `data: {}`
+— Emitted when hybrid_search returns no results. No LLM call is made. The stream closes
+  immediately after this event.
+
 ## Query data flow
 
 ```
@@ -151,9 +167,10 @@ user question
   → reciprocal-rank-fusion (RRF) merge
   → cross-encoder re-rank of top-k candidates
   → assemble grounded prompt (hard token budget, no background knowledge)
-  → POST /api/generate (Ollama qwen2.5-coder:7b, stream=False)
-  → return AskResponse: answer + citations list (chunk_id, symbol_name, source_url)
-  → found=False path: return decline phrase immediately, no LLM call
+  → stream POST /api/generate (Ollama qwen2.5-coder:7b, stream=True)
+  → yield SSE event: token for each token as it arrives
+  → after stream done: yield SSE event: done with citations list
+  → found=False path: yield SSE event: not_found immediately, no LLM call
 ```
 
 ## Key decisions
@@ -181,7 +198,9 @@ PreToolUse hook blocks direct bpy invocations that bypass this path.
 **Local Ollama inference** — no API keys, no egress, models stay resident in VRAM via
 `OLLAMA_MAX_LOADED_MODELS=2` (see Models section above). Concurrency is bounded by a
 semaphore initialised in lifespan. Context window is capped at `OLLAMA_CONTEXT_WINDOW=8192`
-tokens to stay within the VRAM budget.
+tokens to stay within the VRAM budget. `POST /api/v1/ask` uses `stream=True` and returns a
+`StreamingResponse` with `Content-Type: text/event-stream`, delivering tokens to the client
+as they arrive rather than buffering the full response.
 
 **Concurrent hybrid retrieval (asyncio.create_task + asyncio.gather)** — keyword search
 has no dependency on the query embedding vector, so it is scheduled as an asyncio Task

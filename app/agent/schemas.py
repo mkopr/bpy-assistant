@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -19,3 +23,17 @@ class AskResponse(BaseModel):
     answer: str
     citations: list[Citation]
     found: bool
+
+
+class TokenEvent(BaseModel):
+    event: Literal["token"] = "token"
+    text: str
+
+
+class DoneEvent(BaseModel):
+    event: Literal["done"] = "done"
+    citations: list[Citation]
+
+
+class NotFoundEvent(BaseModel):
+    event: Literal["not_found"] = "not_found"

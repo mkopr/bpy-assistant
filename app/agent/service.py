@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import asyncio
+import json
+from collections.abc import AsyncGenerator
+
 import httpx
-from fastapi import HTTPException
 from qdrant_client import AsyncQdrantClient
 
-from app.agent.schemas import AskResponse, Citation
+from app.agent.schemas import Citation
 from app.core.config import Settings
 from app.retrieval.schemas import ChunkResult
 from app.retrieval.service import hybrid_search
@@ -20,6 +23,10 @@ _SYSTEM_PROMPT = (
 )
 
 DECLINE = "I cannot find information about this in the indexed documentation."
+
+
+def _sse_event(event: str, data: dict[str, object]) -> str:
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
 def _included_chunks(chunks: list[ChunkResult], token_budget: int) -> list[ChunkResult]:
@@ -47,7 +54,7 @@ def build_prompt(query: str, context_block: str) -> str:
     return f"{_SYSTEM_PROMPT}\n\n{context_block}\n\nQuestion: {query}"
 
 
-async def generate_grounded(
+async def prepare_generation(
     query: str,
     version: str,
     limit: int,
@@ -55,7 +62,7 @@ async def generate_grounded(
     qdrant: AsyncQdrantClient,
     ollama: httpx.AsyncClient,
     settings: Settings,
-) -> AskResponse:
+) -> tuple[bool, str, list[Citation]]:
     search_result = await hybrid_search(
         query=query,
         version=version,
@@ -65,35 +72,11 @@ async def generate_grounded(
         embedding_model=settings.embedding_model,
         rerank=rerank,
     )
-
     if not search_result.results:
-        return AskResponse(
-            query=query,
-            answer=DECLINE,
-            citations=[],
-            found=False,
-        )
-
+        return False, "", []
     token_budget = settings.ollama_context_window - 1024
     context_block = build_context_block(search_result.results, token_budget)
     prompt = build_prompt(query, context_block)
-
-    try:
-        response = await ollama.post(
-            "/api/generate",
-            json={
-                "model": settings.generation_model,
-                "prompt": prompt,
-                "stream": False,
-                "options": {"num_ctx": settings.ollama_context_window},
-            },
-        )
-        response.raise_for_status()
-    except httpx.HTTPStatusError as exc:
-        raise HTTPException(status_code=502, detail=f"Ollama error: {exc}") from exc
-
-    answer: str = response.json()["response"]
-
     used_chunks = _included_chunks(search_result.results, token_budget)
     citations = [
         Citation(
@@ -103,10 +86,42 @@ async def generate_grounded(
         )
         for c in used_chunks
     ]
+    return True, prompt, citations
 
-    return AskResponse(
-        query=query,
-        answer=answer,
-        citations=citations,
-        found=True,
+
+async def generate_stream(
+    found: bool,
+    prompt: str,
+    citations: list[Citation],
+    ollama: httpx.AsyncClient,
+    settings: Settings,
+) -> AsyncGenerator[str]:
+    if not found:
+        yield _sse_event("not_found", {})
+        return
+    try:
+        async with ollama.stream(
+            "POST",
+            "/api/generate",
+            json={
+                "model": settings.generation_model,
+                "prompt": prompt,
+                "stream": True,
+                "options": {"num_ctx": settings.ollama_context_window},
+            },
+        ) as response:
+            async for line in response.aiter_lines():
+                if not line:
+                    continue
+                data = json.loads(line)
+                token = data.get("response", "")
+                if token:
+                    yield _sse_event("token", {"text": token})
+                if data.get("done"):
+                    break
+    except asyncio.CancelledError:
+        return
+    yield _sse_event(
+        "done",
+        {"citations": [c.model_dump() for c in citations]},
     )
