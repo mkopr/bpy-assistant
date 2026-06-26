@@ -182,6 +182,16 @@ PreToolUse hook blocks direct bpy invocations that bypass this path.
 semaphore initialised in lifespan. Context window is capped at `OLLAMA_CONTEXT_WINDOW=8192`
 tokens to stay within the VRAM budget.
 
+**Bounded embedding concurrency (asyncio.Semaphore)** — the worker creates a single
+asyncio.Semaphore(embed_concurrency) in startup() and stores it in the arq worker context.
+ingest_chunks() fans out all embedding coroutines with asyncio.gather but each acquires
+the semaphore before calling Ollama, capping in-flight requests at EMBED_CONCURRENCY.
+The semaphore is held only for the duration of the HTTP request; response parsing and
+Redis progress updates happen outside the critical section. Setting EMBED_CONCURRENCY=1
+is equivalent to the previous sequential loop and produces an identical Qdrant index.
+Setting it higher than Ollama's own queue depth (default 4) causes requests to pile up
+inside Ollama rather than in the semaphore; the recommended starting value is therefore 4.
+
 **Symbol-boundary chunking** — chunks align to the 80-char `=` separator that Blender's own
 documentation system places between every class, operator group, and module entry. This is the
 same boundary a developer would draw manually: one symbol, one chunk. Fixed-size and

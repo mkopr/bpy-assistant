@@ -31,6 +31,23 @@ inside an async function.
 
 One blocking call inside an async route freezes the event loop for every concurrent request.
 
+### Bounded-concurrency pattern for local model calls
+
+Concurrent calls to local Ollama are bounded with asyncio.Semaphore. The semaphore is
+created once — in the FastAPI lifespan (app.state) for API paths, in the arq startup()
+hook (ctx) for worker paths — and is never constructed inside a request handler or task
+function.
+
+The in-flight count is tracked with a nonlocal int counter incremented inside
+`async with semaphore:` and decremented in the finally clause. Checking the counter
+before acquiring the semaphore is race-free in asyncio's cooperative model (no await
+between the check and the acquire). Do not access asyncio.Semaphore._value directly
+(private attribute; mypy strict cannot verify it and CONVENTIONS.md forbids # type: ignore).
+
+Use asyncio.gather for fan-out. The variadic overload returns list[Any]; use
+typing.cast(list[YourType], list(await asyncio.gather(...))) to satisfy mypy strict
+without suppressing the error.
+
 ## Error handling
 
 Tool and execution errors are structured and re-raised to the caller. Never catch an exception

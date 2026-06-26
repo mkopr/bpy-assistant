@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import httpx
 from qdrant_client import AsyncQdrantClient
@@ -22,25 +23,56 @@ async def ingest_chunks(
     settings = get_settings()
     qdrant: AsyncQdrantClient = ctx["qdrant"]
     ollama: httpx.AsyncClient = ctx["ollama"]
+    _cfg_limit: int = int(settings.embed_concurrency)
+    semaphore: asyncio.Semaphore = ctx.get(
+        "embed_semaphore", asyncio.Semaphore(_cfg_limit)
+    )
+    embed_limit: int = ctx.get("embed_limit", _cfg_limit)
 
     job_id: str = ctx.get("job_id", "")
     redis: Any = ctx.get("redis")
     progress_key = f"arq:job_progress:{job_id}" if job_id else ""
 
-    logger.info("ingesting %d chunks into collection %r", len(chunks), collection)
+    logger.info(
+        "ingesting %d chunks into %r (embed_concurrency=%d)",
+        len(chunks),
+        collection,
+        embed_limit,
+    )
 
-    points: list[PointStruct] = []
-    for i, chunk in enumerate(chunks):
-        response = await ollama.post(
-            "/api/embed",
-            json={"model": settings.embedding_model, "input": chunk["text"]},
-        )
+    active_count = 0
+    completed = 0
+
+    async def embed_one(chunk: dict[str, Any]) -> PointStruct:
+        nonlocal active_count, completed
+        if active_count >= embed_limit:
+            logger.info(
+                "embed semaphore at capacity (%d/%d), chunk %r queued",
+                active_count,
+                embed_limit,
+                chunk["id"],
+            )
+        async with semaphore:
+            active_count += 1
+            try:
+                response = await ollama.post(
+                    "/api/embed",
+                    json={"model": settings.embedding_model, "input": chunk["text"]},
+                )
+            finally:
+                active_count -= 1
         response.raise_for_status()
         vector: list[float] = response.json()["embeddings"][0]
         payload = {k: v for k, v in chunk.items() if k != "text"}
-        points.append(PointStruct(id=chunk["id"], vector=vector, payload=payload))
+        completed += 1
         if redis is not None and progress_key:
-            await redis.hset(progress_key, "processed", str(i + 1))
+            await redis.hset(progress_key, "processed", str(completed))
+        return PointStruct(id=chunk["id"], vector=vector, payload=payload)
+
+    points = cast(
+        list[PointStruct],
+        list(await asyncio.gather(*(embed_one(c) for c in chunks))),
+    )
 
     await qdrant.upsert(collection_name=collection, points=points, wait=True)
     logger.info(

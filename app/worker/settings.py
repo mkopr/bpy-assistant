@@ -1,3 +1,6 @@
+from __future__ import annotations
+
+import asyncio
 import logging
 from typing import Any
 
@@ -18,7 +21,9 @@ async def startup(ctx: dict[str, Any]) -> None:
         base_url=settings.ollama_base_url,
         timeout=httpx.Timeout(120.0),
     )
-    logger.info("worker connected to Redis and ready to receive jobs")
+    ctx["embed_semaphore"] = asyncio.Semaphore(settings.embed_concurrency)
+    ctx["embed_limit"] = settings.embed_concurrency
+    logger.info("worker ready: embed_concurrency=%d", settings.embed_concurrency)
 
 
 async def shutdown(ctx: dict[str, Any]) -> None:

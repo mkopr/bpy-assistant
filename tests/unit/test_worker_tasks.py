@@ -1,3 +1,4 @@
+import asyncio
 import json
 from pathlib import Path
 from typing import Any
@@ -235,3 +236,124 @@ async def test_ingest_documents_skips_redis_when_no_job_id(
         call for call in redis_mock.hset.call_args_list if call.kwargs.get("mapping")
     ]
     assert len(mapping_calls) == 0
+
+
+@patch("app.worker.tasks.get_settings")
+async def test_ingest_chunks_uses_semaphore_from_ctx(
+    mock_settings: MagicMock, qdrant_mock: AsyncMock
+) -> None:
+    mock_settings.return_value.embedding_model = "nomic-embed-text"
+    mock_settings.return_value.embed_concurrency = 1
+    ollama = _make_ollama_mock()
+    semaphore = asyncio.Semaphore(1)
+    ctx = _make_ctx(qdrant_mock, ollama)
+    ctx["embed_semaphore"] = semaphore
+    ctx["embed_limit"] = 1
+    chunks = [{"id": "a", "text": "hello", "source": "test"}]
+    result = await ingest_chunks(ctx, chunks, "col")
+    assert result["processed"] == 1
+    # Semaphore is now free again (value back to 1 after release)
+    assert semaphore._value == 1  # noqa: SLF001
+
+
+@patch("app.worker.tasks.get_settings")
+async def test_ingest_chunks_limit_one_produces_correct_index(
+    mock_settings: MagicMock, qdrant_mock: AsyncMock
+) -> None:
+    mock_settings.return_value.embedding_model = "nomic-embed-text"
+    mock_settings.return_value.embed_concurrency = 1
+    ollama = _make_ollama_mock(vector=[0.1, 0.2])
+    ctx = _make_ctx(qdrant_mock, ollama)
+    ctx["embed_semaphore"] = asyncio.Semaphore(1)
+    ctx["embed_limit"] = 1
+    chunks = [
+        {"id": "x", "text": "alpha", "src": "a"},
+        {"id": "y", "text": "beta", "src": "b"},
+    ]
+    result = await ingest_chunks(ctx, chunks, "col")
+    assert result == {"processed": 2, "collection": "col"}
+    points = qdrant_mock.upsert.call_args.kwargs["points"]
+    assert [p.id for p in points] == ["x", "y"]
+
+
+@patch("app.worker.tasks.get_settings")
+async def test_ingest_chunks_concurrent_preserves_order(
+    mock_settings: MagicMock, qdrant_mock: AsyncMock
+) -> None:
+    mock_settings.return_value.embedding_model = "nomic-embed-text"
+    mock_settings.return_value.embed_concurrency = 4
+    ollama = _make_ollama_mock(vector=[0.5, 0.6])
+    ctx = _make_ctx(qdrant_mock, ollama)
+    ctx["embed_semaphore"] = asyncio.Semaphore(4)
+    ctx["embed_limit"] = 4
+    chunks = [{"id": f"c{i}", "text": f"t{i}", "src": "x"} for i in range(8)]
+    result = await ingest_chunks(ctx, chunks, "col")
+    assert result["processed"] == 8
+    points = qdrant_mock.upsert.call_args.kwargs["points"]
+    assert [p.id for p in points] == [f"c{i}" for i in range(8)]
+
+
+@patch("app.worker.tasks.get_settings")
+async def test_ingest_chunks_semaphore_caps_concurrency(
+    mock_settings: MagicMock, qdrant_mock: AsyncMock
+) -> None:
+    mock_settings.return_value.embedding_model = "nomic-embed-text"
+    mock_settings.return_value.embed_concurrency = 2
+
+    peak: list[int] = [0]
+    current: list[int] = [0]
+
+    async def slow_embed(*args: Any, **kwargs: Any) -> MagicMock:
+        current[0] += 1
+        peak[0] = max(peak[0], current[0])
+        await asyncio.sleep(0.01)
+        current[0] -= 1
+        resp = MagicMock()
+        resp.raise_for_status = MagicMock()
+        resp.json = MagicMock(return_value={"embeddings": [[0.1, 0.2]]})
+        return resp
+
+    ollama = AsyncMock()
+    ollama.post = slow_embed
+    ctx = _make_ctx(qdrant_mock, ollama)
+    ctx["embed_semaphore"] = asyncio.Semaphore(2)
+    ctx["embed_limit"] = 2
+    chunks = [{"id": f"c{i}", "text": f"t{i}", "src": "x"} for i in range(6)]
+    await ingest_chunks(ctx, chunks, "col")
+    assert peak[0] <= 2
+    assert peak[0] > 0
+
+
+@patch("app.worker.tasks.get_settings")
+async def test_ingest_chunks_progress_reaches_total_concurrently(
+    mock_settings: MagicMock, qdrant_mock: AsyncMock
+) -> None:
+    mock_settings.return_value.embedding_model = "nomic-embed-text"
+    mock_settings.return_value.embed_concurrency = 4
+    ollama = _make_ollama_mock()
+    redis_mock = AsyncMock()
+    redis_mock.hset = AsyncMock()
+    ctx = _make_ctx(qdrant_mock, ollama)
+    ctx["embed_semaphore"] = asyncio.Semaphore(4)
+    ctx["embed_limit"] = 4
+    ctx["redis"] = redis_mock
+    ctx["job_id"] = "job-concurrent"
+    chunks = [{"id": f"c{i}", "text": f"t{i}", "src": "x"} for i in range(5)]
+    result = await ingest_chunks(ctx, chunks, "col")
+    assert result["processed"] == 5
+    last_call = redis_mock.hset.call_args_list[-1]
+    assert last_call.args[2] == "5"
+
+
+@patch("app.worker.tasks.get_settings")
+async def test_ingest_chunks_creates_fallback_semaphore_when_not_in_ctx(
+    mock_settings: MagicMock, qdrant_mock: AsyncMock
+) -> None:
+    mock_settings.return_value.embedding_model = "nomic-embed-text"
+    mock_settings.return_value.embed_concurrency = 4
+    ollama = _make_ollama_mock()
+    ctx = _make_ctx(qdrant_mock, ollama)
+    # Intentionally no "embed_semaphore" in ctx
+    chunks = [{"id": "a", "text": "hi", "src": "x"}]
+    result = await ingest_chunks(ctx, chunks, "col")
+    assert result["processed"] == 1
