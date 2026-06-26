@@ -1,9 +1,11 @@
+import json
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.worker.tasks import ingest_chunks
+from app.worker.tasks import ingest_chunks, ingest_documents
 
 
 def _make_ctx(qdrant: Any, ollama: Any) -> dict[str, Any]:
@@ -101,3 +103,43 @@ async def test_text_excluded_from_payload(
     points = qdrant_mock.upsert.call_args.kwargs["points"]
     assert "text" not in points[0].payload
     assert points[0].payload["symbol"] == "bpy.ops.mesh.add"
+
+
+@patch("app.worker.tasks.get_settings")
+async def test_ingest_documents_filters_by_filename(
+    mock_settings: MagicMock, qdrant_mock: AsyncMock, tmp_path: Path
+) -> None:
+    chunks_file = tmp_path / "chunks.json"
+    chunks_file.write_text(
+        json.dumps(
+            [
+                {"id": "a", "text": "hello", "filename": "doc-a.txt"},
+                {"id": "b", "text": "world", "filename": "doc-b.txt"},
+            ]
+        )
+    )
+    mock_settings.return_value.embedding_model = "nomic-embed-text"
+    mock_settings.return_value.chunks_path = str(chunks_file)
+    ollama = _make_ollama_mock()
+    ctx = _make_ctx(qdrant_mock, ollama)
+    result = await ingest_documents(ctx, ["/some/path/doc-a.txt"], "test-col")
+    assert result == {"processed": 1, "collection": "test-col"}
+    points = qdrant_mock.upsert.call_args.kwargs["points"]
+    assert len(points) == 1
+    assert points[0].id == "a"
+
+
+@patch("app.worker.tasks.get_settings")
+async def test_ingest_documents_no_match_returns_zero(
+    mock_settings: MagicMock, qdrant_mock: AsyncMock, tmp_path: Path
+) -> None:
+    chunks_file = tmp_path / "chunks.json"
+    chunks_file.write_text(
+        json.dumps([{"id": "a", "text": "hello", "filename": "doc-a.txt"}])
+    )
+    mock_settings.return_value.embedding_model = "nomic-embed-text"
+    mock_settings.return_value.chunks_path = str(chunks_file)
+    ollama = _make_ollama_mock()
+    ctx = _make_ctx(qdrant_mock, ollama)
+    result = await ingest_documents(ctx, ["/some/path/missing.txt"], "test-col")
+    assert result == {"processed": 0, "collection": "test-col"}

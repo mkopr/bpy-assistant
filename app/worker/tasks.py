@@ -1,4 +1,6 @@
+import json
 import logging
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -37,3 +39,23 @@ async def ingest_chunks(
         "completed ingestion: %d points upserted to %r", len(points), collection
     )
     return {"processed": len(points), "collection": collection}
+
+
+async def ingest_documents(
+    ctx: dict[str, Any],
+    paths: list[str],
+    collection: str,
+) -> dict[str, Any]:
+    settings = get_settings()
+    chunks_path = Path(settings.chunks_path)
+    with chunks_path.open() as f:
+        all_chunks: list[dict[str, Any]] = json.load(f)
+    name_set = {Path(p).name for p in paths}
+    chunks = [c for c in all_chunks if c.get("filename") in name_set]
+    logger.info(
+        "selected %d chunks for %d paths from %r",
+        len(chunks),
+        len(paths),
+        settings.chunks_path,
+    )
+    return await ingest_chunks(ctx, chunks, collection)

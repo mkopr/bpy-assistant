@@ -6,7 +6,7 @@ from arq.connections import RedisSettings
 from qdrant_client import AsyncQdrantClient
 
 from app.core.config import get_settings
-from app.worker.tasks import ingest_chunks
+from app.worker.tasks import ingest_chunks, ingest_documents
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +27,7 @@ async def shutdown(ctx: dict[str, Any]) -> None:
 
 
 class WorkerSettings:
-    functions = [ingest_chunks]
+    functions = [ingest_chunks, ingest_documents]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)

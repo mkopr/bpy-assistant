@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     ollama_context_window: int = 8192
     redis_url: str = "redis://localhost:6379"
     worker_concurrency: int = 1
+    chunks_path: str = "chunks.json"
 
 
 @lru_cache

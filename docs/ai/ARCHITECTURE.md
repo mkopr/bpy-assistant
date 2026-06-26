@@ -76,6 +76,19 @@ and both models fit within the VRAM budget.
 
 See `docs/ai/CORPUS_PIPELINE.md` for full details on each step.
 
+## Ingestion endpoint
+
+`POST /api/v1/ingestion/jobs` accepts a JSON body with `paths` (non-empty list of absolute file
+paths) and `collection` (Qdrant collection name). It validates that every path exists on disk —
+if any path is missing the request is rejected with HTTP 400 and no job is enqueued for any
+document in the batch (all-or-nothing). On success it enqueues a single `ingest_documents` arq
+job and returns HTTP 202 with a JSON body containing `job_id` (the arq job identifier string)
+and `enqueued` (count of paths submitted).
+
+The caller receives a job ID immediately; actual embedding and upsert happen asynchronously in
+the worker process. Job progress can be tracked via arq's Redis-backed job state using the
+returned `job_id`. An empty `paths` list is rejected with HTTP 422 (Pydantic validation).
+
 ## Ingestion data flow
 
 ```

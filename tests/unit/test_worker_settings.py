@@ -1,9 +1,13 @@
 from app.worker.settings import WorkerSettings
-from app.worker.tasks import ingest_chunks
+from app.worker.tasks import ingest_chunks, ingest_documents
 
 
 def test_functions_contains_ingest_chunks() -> None:
     assert ingest_chunks in WorkerSettings.functions  # type: ignore[operator]
+
+
+def test_functions_contains_ingest_documents() -> None:
+    assert ingest_documents in WorkerSettings.functions  # type: ignore[operator]
 
 
 def test_job_timeout_is_positive() -> None:
