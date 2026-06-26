@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 import httpx
 from fastapi import HTTPException
 from qdrant_client import AsyncQdrantClient
@@ -140,20 +142,26 @@ async def hybrid_search(
         raise HTTPException(
             status_code=404,
             detail=(
-                f"Collection for version '{version}' not found."
-                " Run make index first."
+                f"Collection for version '{version}' not found. Run make index first."
             ),
         )
 
     over_fetch = limit * 3
 
+    keyword_task = asyncio.create_task(
+        _keyword_search(query, collection, qdrant, over_fetch)
+    )
     try:
         query_vector = await _embed_query(query, ollama, embedding_model)
-        dense_hits = await _dense_search(query_vector, collection, qdrant, over_fetch)
-        keyword_hits = await _keyword_search(query, collection, qdrant, over_fetch)
+        dense_hits, keyword_hits = await asyncio.gather(
+            _dense_search(query_vector, collection, qdrant, over_fetch),
+            keyword_task,
+        )
     except httpx.HTTPStatusError as exc:
+        keyword_task.cancel()
         raise HTTPException(status_code=502, detail=f"Embedding error: {exc}") from exc
     except Exception as exc:
+        keyword_task.cancel()
         if "not found" in str(exc).lower() or "doesn't exist" in str(exc).lower():
             raise HTTPException(
                 status_code=404,
