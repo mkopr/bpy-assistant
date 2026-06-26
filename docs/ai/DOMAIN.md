@@ -73,3 +73,11 @@ UI context. A common failure mode when generating bpy scripts for headless execu
 **job queue** — the Redis-backed list of pending and in-progress ingestion jobs managed by the
 arq library. The API writes to the queue; the worker reads from it. Redis persistence ensures
 jobs survive both API and worker restarts.
+
+**job lifecycle** — an ingestion job transitions through four states observable via
+`GET /api/v1/ingestion/jobs/{job_id}`: `queued` (waiting in Redis), `running` (worker is
+embedding chunks), `complete` (all chunks indexed successfully), and `failed` (worker raised
+an unhandled exception). The state is derived from arq's `Job.status()` for the lifecycle
+value and `Job.result_info().success` to distinguish complete from failed. Running progress
+(chunks done vs. total) is stored in the Redis hash `arq:job_progress:{job_id}` with a 7200 s
+TTL and read atomically by the status endpoint.

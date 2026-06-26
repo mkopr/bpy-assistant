@@ -86,8 +86,47 @@ job and returns HTTP 202 with a JSON body containing `job_id` (the arq job ident
 and `enqueued` (count of paths submitted).
 
 The caller receives a job ID immediately; actual embedding and upsert happen asynchronously in
-the worker process. Job progress can be tracked via arq's Redis-backed job state using the
-returned `job_id`. An empty `paths` list is rejected with HTTP 422 (Pydantic validation).
+the worker process. An empty `paths` list is rejected with HTTP 422 (Pydantic validation).
+
+`GET /api/v1/ingestion/jobs/{job_id}` returns the current lifecycle state of an enqueued job.
+Callers poll this endpoint at their own pace; there is no push notification.
+
+## Job lifecycle states
+
+Jobs created by `POST /api/v1/ingestion/jobs` pass through four observable states:
+
+| State      | Meaning                                                            |
+|------------|--------------------------------------------------------------------|
+| `queued`   | Job is waiting in the Redis queue; the worker has not started it   |
+| `running`  | Worker is actively embedding chunks and upserting to Qdrant        |
+| `complete` | All chunks were embedded and upserted successfully                 |
+| `failed`   | The worker raised an unhandled exception; the job will not retry   |
+
+**How states are determined.** The endpoint calls `arq.jobs.Job.status()` to get the arq-level
+lifecycle value. arq uses four internal values: `queued`, `deferred`, `in_progress`, and
+`complete`. Both `queued` and `deferred` map to the `queued` state returned by the API.
+A finished job is always `complete` at the arq level regardless of success or failure; the
+`success` boolean in `arq.jobs.JobResult` distinguishes a successful completion from a failure.
+
+**Real-time progress for running jobs.** When the worker begins processing a job it writes a
+Redis hash at key `arq:job_progress:{job_id}` with fields `total` (total chunk count in the
+batch) and `processed` (chunks completed so far). The hash is set with a TTL of 7200 seconds.
+The status endpoint reads this hash atomically with `HGETALL` for any job in the `in_progress`
+state and returns `processed` and `total` in the response.
+
+**Response shape per state.**
+
+```
+queued:   { status: "queued",   processed: 0,    total: null, error: null, chunks_indexed: null }
+running:  { status: "running",  processed: N,    total: M,    error: null, chunks_indexed: null }
+complete: { status: "complete", processed: null, total: null, error: null, chunks_indexed: N    }
+failed:   { status: "failed",   processed: null, total: null, error: "…",  chunks_indexed: null }
+```
+
+**Polling model.** Callers poll `GET /api/v1/ingestion/jobs/{job_id}` at their own cadence.
+There is no push notification or webhook. A 404 response means the job ID was never enqueued
+or the arq result key has expired (arq keeps results for `keep_result` seconds after completion;
+the default is 3600 seconds).
 
 ## Ingestion data flow
 

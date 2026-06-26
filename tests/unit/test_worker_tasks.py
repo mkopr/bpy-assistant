@@ -143,3 +143,95 @@ async def test_ingest_documents_no_match_returns_zero(
     ctx = _make_ctx(qdrant_mock, ollama)
     result = await ingest_documents(ctx, ["/some/path/missing.txt"], "test-col")
     assert result == {"processed": 0, "collection": "test-col"}
+
+
+@patch("app.worker.tasks.get_settings")
+async def test_ingest_chunks_updates_processed_counter_in_redis(
+    mock_settings: MagicMock, qdrant_mock: AsyncMock
+) -> None:
+    mock_settings.return_value.embedding_model = "nomic-embed-text"
+    ollama = _make_ollama_mock()
+    redis_mock = AsyncMock()
+    redis_mock.hset = AsyncMock()
+    ctx = _make_ctx(qdrant_mock, ollama)
+    ctx["redis"] = redis_mock
+    ctx["job_id"] = "test-job-123"
+    chunks = [
+        {"id": "a", "text": "hello", "source": "test"},
+        {"id": "b", "text": "world", "source": "test"},
+    ]
+    result = await ingest_chunks(ctx, chunks, "col")
+    assert redis_mock.hset.call_count >= 2
+    last_call_args = redis_mock.hset.call_args_list[-1]
+    assert last_call_args.args[1] == "processed"
+    assert last_call_args.args[2] == "2"
+    assert result["processed"] == 2
+
+
+@patch("app.worker.tasks.get_settings")
+async def test_ingest_chunks_skips_redis_update_when_no_redis_in_ctx(
+    mock_settings: MagicMock, qdrant_mock: AsyncMock
+) -> None:
+    mock_settings.return_value.embedding_model = "nomic-embed-text"
+    ollama = _make_ollama_mock()
+    ctx = _make_ctx(qdrant_mock, ollama)
+    chunks = [{"id": "x", "text": "only", "source": "test"}]
+    result = await ingest_chunks(ctx, chunks, "col")
+    assert result == {"processed": 1, "collection": "col"}
+
+
+@patch("app.worker.tasks.get_settings")
+async def test_ingest_documents_sets_total_in_redis(
+    mock_settings: MagicMock, qdrant_mock: AsyncMock, tmp_path: Path
+) -> None:
+    chunks_file = tmp_path / "chunks.json"
+    chunks_file.write_text(
+        json.dumps(
+            [
+                {"id": "a", "text": "hello", "filename": "doc-a.txt"},
+                {"id": "b", "text": "world", "filename": "doc-a.txt"},
+            ]
+        )
+    )
+    mock_settings.return_value.embedding_model = "nomic-embed-text"
+    mock_settings.return_value.chunks_path = str(chunks_file)
+    ollama = _make_ollama_mock()
+    redis_mock = AsyncMock()
+    redis_mock.hset = AsyncMock()
+    redis_mock.expire = AsyncMock()
+    ctx = _make_ctx(qdrant_mock, ollama)
+    ctx["redis"] = redis_mock
+    ctx["job_id"] = "job-abc"
+    await ingest_documents(ctx, ["/some/path/doc-a.txt"], "test-col")
+    mapping_calls = [
+        call for call in redis_mock.hset.call_args_list if call.kwargs.get("mapping")
+    ]
+    assert len(mapping_calls) >= 1
+    mapping = mapping_calls[0].kwargs["mapping"]
+    assert mapping["total"] == "2"
+    redis_mock.expire.assert_called_once()
+    assert redis_mock.expire.call_args.args[1] == 7200
+
+
+@patch("app.worker.tasks.get_settings")
+async def test_ingest_documents_skips_redis_when_no_job_id(
+    mock_settings: MagicMock, qdrant_mock: AsyncMock, tmp_path: Path
+) -> None:
+    chunks_file = tmp_path / "chunks.json"
+    chunks_file.write_text(
+        json.dumps([{"id": "a", "text": "hello", "filename": "doc-a.txt"}])
+    )
+    mock_settings.return_value.embedding_model = "nomic-embed-text"
+    mock_settings.return_value.chunks_path = str(chunks_file)
+    ollama = _make_ollama_mock()
+    redis_mock = AsyncMock()
+    redis_mock.hset = AsyncMock()
+    ctx = _make_ctx(qdrant_mock, ollama)
+    ctx["redis"] = redis_mock
+    # no "job_id" key in ctx
+    result = await ingest_documents(ctx, ["/some/path/doc-a.txt"], "test-col")
+    assert result == {"processed": 1, "collection": "test-col"}
+    mapping_calls = [
+        call for call in redis_mock.hset.call_args_list if call.kwargs.get("mapping")
+    ]
+    assert len(mapping_calls) == 0
