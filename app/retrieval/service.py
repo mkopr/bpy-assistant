@@ -135,6 +135,16 @@ async def hybrid_search(
     rerank: bool = True,
 ) -> SearchResponse:
     collection = _collection_name(version)
+
+    if not await qdrant.collection_exists(collection):
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                f"Collection for version '{version}' not found."
+                " Run make index first."
+            ),
+        )
+
     over_fetch = limit * 3
 
     try:
