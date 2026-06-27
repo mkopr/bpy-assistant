@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class Citation(BaseModel):
@@ -37,3 +37,22 @@ class DoneEvent(BaseModel):
 
 class NotFoundEvent(BaseModel):
     event: Literal["not_found"] = "not_found"
+
+
+class AgentRunRequest(BaseModel):
+    steps: list[str] = Field(min_length=1)
+    max_iterations: int | None = None
+
+
+class IterationLog(BaseModel):
+    iteration: int
+    tool: str
+    arguments: dict[str, Any]
+    status: str
+
+
+class AgentRunResponse(BaseModel):
+    answer: str | None
+    iterations: list[IterationLog]
+    iteration_limit_reached: bool
+    total_iterations: int

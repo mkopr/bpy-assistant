@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     mcp_port: int = 3000
     blender_bin: str = ""
     mcp_output_limit: int = 2000
+    max_agent_iterations: int = 10
+    mcp_server_url: str = "http://localhost:3000/sse"
 
 
 @lru_cache

@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from qdrant_client import AsyncQdrantClient
 
-from app.agent.schemas import AskRequest
+from app.agent.loop import run_agent_loop
+from app.agent.schemas import AgentRunRequest, AgentRunResponse, AskRequest
 from app.agent.service import generate_stream, prepare_generation
 from app.core.config import Settings, get_settings
 from app.core.dependencies import get_ollama, get_qdrant
@@ -34,3 +35,12 @@ async def ask(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.post("/agent/run")
+async def agent_run(
+    body: AgentRunRequest,
+    ollama: httpx.AsyncClient = Depends(get_ollama),
+    settings: Settings = Depends(get_settings),
+) -> AgentRunResponse:
+    return await run_agent_loop(request=body, ollama=ollama, settings=settings)

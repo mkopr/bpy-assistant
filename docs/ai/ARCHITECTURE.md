@@ -54,6 +54,37 @@ agent loop to connect to this server as an MCP client. The server holds no persi
 killing and restarting it leaves no leftover connections or socket files. A fresh MCP client can
 connect immediately after restart.
 
+### Agent loop endpoint
+
+The agent loop endpoint `POST /api/v1/agent/run` accepts a numbered step list (strings) and an
+optional `max_iterations` override. It drives the local generation model (qwen2.5-coder:7b via
+Ollama `/api/chat`) through a write-run-fix loop by acting as an MCP client connected to the
+standalone MCP server.
+
+Each iteration: the endpoint calls Ollama `/api/chat` (non-streaming, `stream: false`) with the
+full message history and the MCP tool manifest; the model selects a tool and arguments; the
+endpoint calls that tool via the MCP `ClientSession`; the full tool result is appended to the
+message history before the next iteration. The model operates in tool-use mode: `tool_calls` in
+the response trigger another iteration; a response with no `tool_calls` is the final answer and
+terminates the loop.
+
+Termination conditions: (1) the model produces a message with no `tool_calls` (final answer
+reached, typically after `execute_bpy` succeeds), or (2) the iteration count reaches the cap
+(`MAX_AGENT_ITERATIONS`, default 10). Condition 2 returns HTTP 200 with
+`iteration_limit_reached: true` and `answer: null`. MCP connection failure returns HTTP 503
+with a descriptive error. Ollama failure returns HTTP 503 with a descriptive error.
+
+The MCP client connection is opened per-request using `mcp.client.sse.sse_client` and
+`mcp.ClientSession`. It is not a long-lived lifespan resource. The MCP server URL is
+`MCP_SERVER_URL` (default `http://localhost:3000/sse`).
+
+Every iteration is logged at INFO level with the pattern:
+`agent iteration=N tool=NAME arguments=... status=success|error|ok`. This makes the full
+observe-act trace readable in the server log without instrumenting individual tool
+implementations.
+
+Response shape: `{ "answer": str | null, "iterations": [{"iteration": int, "tool": str, "arguments": {...}, "status": str}], "iteration_limit_reached": bool, "total_iterations": int }`.
+
 ### Volume persistence
 
 | Volume          | Contents                          |

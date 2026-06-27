@@ -154,3 +154,21 @@ symbol at runtime, obtained by querying `bpy.types.X.bl_rna` and `bpy.ops.X.get_
 inside a running Blender process. Distinct from documentation, which may describe a different
 version. The `introspect_api` MCP tool returns this live surface as compact JSON; results are
 bounded to 100 members per list and trimmed to `MCP_OUTPUT_LIMIT` characters.
+
+**agent loop** — the iterative observe-act cycle implemented in `app/agent/loop.py` and exposed
+at `POST /api/v1/agent/run`. Each iteration the local model selects an MCP tool, the endpoint
+calls that tool, and the full result re-enters the model context before the next iteration. The
+loop terminates when the model stops calling tools (final answer) or when the iteration cap is
+reached.
+
+**observe-act cycle** — the fundamental structure of one agent loop iteration: observe (receive
+the accumulated message history including prior tool results), act (select a tool and arguments),
+call the tool, and append the result to the context. Borrowed from reinforcement learning
+terminology; in this project the "observation" is the Blender output and the "action" is the
+next MCP tool call.
+
+**iteration cap** — the maximum number of Ollama `/api/chat` calls the agent loop makes before
+stopping. Controlled by `MAX_AGENT_ITERATIONS` (default 10) with a per-request override via the
+`max_iterations` field on `AgentRunRequest`. Reaching the cap returns a partial result with
+`iteration_limit_reached: true`, not a server error. The cap is checked at the top of every
+iteration as required by `.claude/rules/agent.md`.

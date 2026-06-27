@@ -1,0 +1,170 @@
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any
+
+import httpx
+from fastapi import HTTPException
+from mcp import ClientSession
+from mcp.client.sse import sse_client
+
+from app.agent.schemas import AgentRunRequest, AgentRunResponse, IterationLog
+from app.core.config import Settings
+
+logger = logging.getLogger(__name__)
+
+_AGENT_SYSTEM_PROMPT = (
+    "Your goal is to produce a Python bpy script that executes "
+    "in Blender without errors. "
+    "You have access to MCP tools: execute_bpy to run bpy code "
+    "in a sandboxed headless Blender instance, "
+    "introspect_api to look up live bpy symbol signatures for "
+    "the installed Blender version, and "
+    "get_scene_state to inspect the current scene objects and materials. "
+    "Use these tools iteratively: write a script, execute it, "
+    "read any errors, and fix them. "
+    "When execute_bpy returns a success status and you are "
+    "satisfied the script is correct, "
+    "provide your final answer as plain text with no further tool calls."
+)
+
+
+def _mcp_tools_to_ollama(tools: list[Any]) -> list[dict[str, Any]]:
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": tool.name,
+                "description": tool.description or "",
+                "parameters": tool.inputSchema,
+            },
+        }
+        for tool in tools
+    ]
+
+
+def _build_initial_messages(steps: list[str]) -> list[dict[str, Any]]:
+    return [
+        {"role": "system", "content": _AGENT_SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": "Complete the following plan step by step "
+            "using the available tools:\n\n" + "\n".join(steps),
+        },
+    ]
+
+
+async def run_agent_loop(
+    request: AgentRunRequest,
+    ollama: httpx.AsyncClient,
+    settings: Settings,
+) -> AgentRunResponse:
+    cap = (
+        request.max_iterations
+        if request.max_iterations is not None
+        else settings.max_agent_iterations
+    )
+
+    try:
+        async with sse_client(settings.mcp_server_url) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                tools_result = await session.list_tools()
+                ollama_tools = _mcp_tools_to_ollama(tools_result.tools)
+
+                messages = _build_initial_messages(request.steps)
+                iteration_logs: list[IterationLog] = []
+
+                for i in range(1, cap + 1):
+                    try:
+                        response = await ollama.post(
+                            "/api/chat",
+                            json={
+                                "model": settings.generation_model,
+                                "messages": messages,
+                                "tools": ollama_tools,
+                                "stream": False,
+                                "options": {"num_ctx": settings.ollama_context_window},
+                            },
+                        )
+                        response.raise_for_status()
+                    except httpx.HTTPStatusError as exc:
+                        raise HTTPException(
+                            status_code=503, detail=f"Model call failed: {exc}"
+                        )
+
+                    data = response.json()
+                    message = data["message"]
+                    tool_calls = message.get("tool_calls") or []
+
+                    if not tool_calls:
+                        return AgentRunResponse(
+                            answer=message.get("content", ""),
+                            iterations=iteration_logs,
+                            iteration_limit_reached=False,
+                            total_iterations=i,
+                        )
+
+                    tool_call = tool_calls[0]
+                    tool_name: str = tool_call["function"]["name"]
+                    raw_args: Any = tool_call["function"]["arguments"]
+                    args: dict[str, Any] = (
+                        json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                    )
+
+                    call_result = await session.call_tool(tool_name, arguments=args)
+                    result_text: str = (
+                        getattr(call_result.content[0], "text", "")
+                        if call_result.content
+                        else ""
+                    )
+
+                    status = "ok"
+                    if tool_name == "execute_bpy":
+                        try:
+                            parsed = json.loads(result_text)
+                            status = parsed.get("status", "ok")
+                        except (json.JSONDecodeError, AttributeError):
+                            status = "ok"
+
+                    logger.info(
+                        "agent iteration=%d tool=%s arguments=%r status=%s",
+                        i,
+                        tool_name,
+                        args,
+                        status,
+                    )
+
+                    iteration_logs.append(
+                        IterationLog(
+                            iteration=i,
+                            tool=tool_name,
+                            arguments=args,
+                            status=status,
+                        )
+                    )
+
+                    messages.append(
+                        {
+                            "role": "assistant",
+                            "content": message.get("content", ""),
+                            "tool_calls": tool_calls,
+                        }
+                    )
+                    messages.append(
+                        {"role": "tool", "content": result_text, "name": tool_name}
+                    )
+
+                return AgentRunResponse(
+                    answer=None,
+                    iterations=iteration_logs,
+                    iteration_limit_reached=True,
+                    total_iterations=cap,
+                )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503, detail=f"MCP connection failed: {exc}"
+        ) from exc

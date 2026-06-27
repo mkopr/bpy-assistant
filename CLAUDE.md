@@ -133,6 +133,16 @@ curl -N -X POST http://localhost:8000/api/v1/ask \
   -d '{"query":"how do I add a cube?","version":"5.1","limit":5}'
 ```
 
+`POST /api/v1/agent/run` returns JSON (`AgentRunResponse`). Drives the local model through a
+capped write-run-fix loop using MCP tools. Body:
+`{"steps": ["1. ...", "2. ..."], "max_iterations": 10}` (`max_iterations` is optional).
+Returns `{"answer": "...", "iterations": [...], "iteration_limit_reached": false, "total_iterations": 3}`.
+MCP server must be running (`make mcp-server`) before invoking this endpoint. Default iteration
+cap is `MAX_AGENT_ITERATIONS` (env var, default 10). `MCP_SERVER_URL` (env var, default
+`http://localhost:3000/sse`) is the SSE URL the FastAPI agent loop connects to as an MCP
+client — must be reachable from the FastAPI process. In Docker Compose this is typically the
+MCP server container URL.
+
 ## Personal overrides
 
 Local overrides (API keys, personal preferences) go in a gitignored local file or an
