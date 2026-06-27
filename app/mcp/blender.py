@@ -23,6 +23,12 @@ _INNER_SCRIPT = (
     Path(__file__).resolve().parent.parent.parent / "scripts" / "_bpy_execute_inner.py"
 )
 
+_INNER_INTROSPECT_API_SCRIPT: Path = (
+    Path(__file__).resolve().parent.parent.parent
+    / "scripts"
+    / "_bpy_introspect_api_inner.py"
+)
+
 
 @dataclass
 class ExecutionResult:
@@ -140,3 +146,57 @@ async def run_in_blender(
     return await asyncio.to_thread(
         _run_blender_sync, code, blend_path, settings, blender
     )
+
+
+def _run_introspect_api_sync(symbol: str, settings: Settings, blender: Path) -> str:
+    """Blocking subprocess call; always run via asyncio.to_thread."""
+    with tempfile.NamedTemporaryFile(
+        suffix=".json", delete=False, mode="w", encoding="utf-8"
+    ) as result_fh:
+        result_path = Path(result_fh.name)
+    try:
+        cmd = [
+            str(blender),
+            "--background",
+            "--python",
+            str(_INNER_INTROSPECT_API_SCRIPT),
+            "--",
+            symbol,
+            str(result_path),
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        if proc.returncode != 0 and not result_path.stat().st_size:
+            error_text = (
+                proc.stderr or proc.stdout or "Blender process exited with no output"
+            ).strip()
+            error_text = error_text[: settings.mcp_output_limit]
+            return json.dumps({"found": False, "error": error_text})
+        raw = result_path.read_text(encoding="utf-8")
+        if len(raw) > settings.mcp_output_limit:
+            raw = raw[: settings.mcp_output_limit]
+        return raw
+    except subprocess.TimeoutExpired:
+        return json.dumps(
+            {"found": False, "error": "Blender process timed out after 60 s."}
+        )
+    except Exception as exc:
+        return json.dumps({"found": False, "error": f"Executor error: {exc}"})
+    finally:
+        result_path.unlink(missing_ok=True)
+
+
+async def run_introspect_api(symbol: str, settings: Settings) -> str:
+    """Return compact JSON describing the live bpy API surface for symbol."""
+    blender = _resolve_blender(settings)
+    if blender is None:
+        return json.dumps(
+            {
+                "found": False,
+                "error": (
+                    "Blender binary not found. "
+                    "Set BLENDER_BIN=/path/to/blender in .env "
+                    "or ensure blender is in PATH."
+                ),
+            }
+        )
+    return await asyncio.to_thread(_run_introspect_api_sync, symbol, settings, blender)

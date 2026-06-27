@@ -11,7 +11,9 @@ from app.mcp.blender import (
     ExecutionResult,
     _resolve_blender,
     _run_blender_sync,
+    _run_introspect_api_sync,
     run_in_blender,
+    run_introspect_api,
 )
 
 
@@ -169,3 +171,169 @@ def test_timeout_returns_error_result(tmp_path: Path) -> None:
 
     assert result.success is False
     assert "timed out" in result.output.lower()
+
+
+# ---------------------------------------------------------------------------
+# run_introspect_api (async)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_run_introspect_api_returns_error_json_when_no_blender() -> None:
+    import json
+
+    with patch("app.mcp.blender._resolve_blender", return_value=None):
+        result = await run_introspect_api(symbol="", settings=_make_settings())
+
+    parsed = json.loads(result)
+    assert parsed["found"] is False
+    assert "error" in parsed
+    assert "not found" in parsed["error"].lower()
+
+
+@pytest.mark.asyncio
+async def test_run_introspect_api_returns_string_on_success(tmp_path: Path) -> None:
+    import json
+
+    expected = json.dumps(
+        {"found": True, "symbol": "bpy", "version": "4.3", "namespaces": ["bpy.data"]}
+    )
+    blender_path = tmp_path / "blender"
+    blender_path.touch()
+
+    with (
+        patch("app.mcp.blender._resolve_blender", return_value=blender_path),
+        patch("app.mcp.blender.asyncio.to_thread", return_value=expected),
+    ):
+        result = await run_introspect_api(symbol="", settings=_make_settings())
+
+    assert result == expected
+
+
+# ---------------------------------------------------------------------------
+# _run_introspect_api_sync (sync)
+# ---------------------------------------------------------------------------
+
+
+def test_run_introspect_api_sync_timeout_returns_not_found_json(
+    tmp_path: Path,
+) -> None:
+    import json
+
+    blender_path = tmp_path / "blender"
+    blender_path.touch()
+
+    with patch(
+        "app.mcp.blender.subprocess.run",
+        side_effect=subprocess.TimeoutExpired("blender", 60),
+    ):
+        result = _run_introspect_api_sync(
+            symbol="bpy.types.Mesh",
+            settings=_make_settings(),
+            blender=blender_path,
+        )
+
+    parsed = json.loads(result)
+    assert parsed["found"] is False
+    assert "timed out" in parsed["error"].lower()
+
+
+def test_run_introspect_api_sync_blender_crash_returns_error_json(
+    tmp_path: Path,
+) -> None:
+    import json
+
+    blender_path = tmp_path / "blender"
+    blender_path.touch()
+
+    mock_proc = MagicMock()
+    mock_proc.returncode = 1
+    mock_proc.stderr = ""
+    mock_proc.stdout = ""
+
+    with patch("app.mcp.blender.subprocess.run", return_value=mock_proc):
+        result = _run_introspect_api_sync(
+            symbol="bpy.types.Mesh",
+            settings=_make_settings(),
+            blender=blender_path,
+        )
+
+    parsed = json.loads(result)
+    assert parsed["found"] is False
+    assert "error" in parsed
+
+
+def test_run_introspect_api_sync_happy_path_reads_result(tmp_path: Path) -> None:
+    import json
+
+    blender_path = tmp_path / "blender"
+    blender_path.touch()
+
+    payload = {
+        "found": True,
+        "symbol": "bpy",
+        "version": "4.3",
+        "namespaces": ["bpy.data"],
+    }
+
+    def fake_run(cmd: list[str], **kwargs: object) -> MagicMock:
+        Path(cmd[-1]).write_text(json.dumps(payload), encoding="utf-8")
+        m = MagicMock()
+        m.returncode = 0
+        return m
+
+    with patch("app.mcp.blender.subprocess.run", side_effect=fake_run):
+        result = _run_introspect_api_sync(
+            symbol="",
+            settings=_make_settings(),
+            blender=blender_path,
+        )
+
+    parsed = json.loads(result)
+    assert parsed["found"] is True
+    assert parsed["symbol"] == "bpy"
+
+
+def test_run_introspect_api_sync_trims_to_output_limit(tmp_path: Path) -> None:
+
+    blender_path = tmp_path / "blender"
+    blender_path.touch()
+    settings = _make_settings(mcp_output_limit=50)
+
+    def fake_run(cmd: list[str], **kwargs: object) -> MagicMock:
+        Path(cmd[-1]).write_text("x" * 5000, encoding="utf-8")
+        m = MagicMock()
+        m.returncode = 0
+        return m
+
+    with patch("app.mcp.blender.subprocess.run", side_effect=fake_run):
+        result = _run_introspect_api_sync(
+            symbol="",
+            settings=settings,
+            blender=blender_path,
+        )
+
+    assert len(result) <= 50
+
+
+def test_run_introspect_api_sync_exception_returns_error_json(
+    tmp_path: Path,
+) -> None:
+    import json
+
+    blender_path = tmp_path / "blender"
+    blender_path.touch()
+
+    with patch(
+        "app.mcp.blender.subprocess.run",
+        side_effect=RuntimeError("unexpected"),
+    ):
+        result = _run_introspect_api_sync(
+            symbol="",
+            settings=_make_settings(),
+            blender=blender_path,
+        )
+
+    parsed = json.loads(result)
+    assert parsed["found"] is False
+    assert "Executor error" in parsed["error"]

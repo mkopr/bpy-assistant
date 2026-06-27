@@ -37,8 +37,17 @@ serving SSE connections.
 It exposes a tool manifest with three tools:
 
 - **execute_bpy** — runs a Python code string in a headless Blender subprocess (`blender --background`). Each MCP SSE connection is a session; the session owns a temp directory containing `session.blend`. Before executing the code, Blender loads `session.blend` (if it exists); after execution it saves the updated scene back to `session.blend`. This makes objects created by an earlier call visible to later calls in the same session. Different sessions have separate temp directories and cannot observe each other's scenes. The tool captures stdout and stderr from the user code (via `io.StringIO` redirect inside the inner script) and returns them as a JSON string with `"status"` (`"success"` or `"error"`) and `"output"` (trimmed to `MCP_OUTPUT_LIMIT` characters). Headless Blender does not support `bpy.ops` operators that require a UI context; the tool description warns callers to prefer `bpy.data`.
-- **introspect_api** — return the live bpy attribute surface for a given symbol path.
-- **get_scene_state** — return a compact summary of the current Blender scene.
+- **introspect_api** — queries the live `bpy` module surface inside a headless Blender subprocess and returns a compact JSON object describing a given symbol's attributes, properties, and method signatures. Accepts an optional dotted `symbol` path (e.g. `bpy.types.Object`); when called with an empty string or `"bpy"` it returns the top-level `bpy` namespaces. Results always reflect the exact Blender version installed on the host — not documentation snapshots or a cached description.
+
+  **How it works (two-phase subprocess):** the outer async function `run_introspect_api` in `app/mcp/blender.py` creates a temp JSON file, then calls `asyncio.to_thread(_run_introspect_api_sync, ...)` to avoid blocking the event loop. The blocking helper spawns `blender --background --python scripts/_bpy_introspect_api_inner.py -- <symbol> /tmp/<result>.json`. The inner script resolves the dotted symbol via `getattr` traversal plus `bl_rna` introspection (`bpy.types.X.bl_rna`, `bpy.ops.X.get_rna_type()`), writes compact JSON to the temp file, and prints `INTROSPECT_API_OK`. The outer helper reads and trims the result, then returns it as a string. No `session.blend` is needed because symbol introspection is stateless.
+
+  **Not-found behaviour:** calling with a nonexistent symbol returns `{"found": false, "symbol": "...", "version": "..."}` — no exception and no server crash.
+
+  **Output limits:** result JSON is trimmed to `MCP_OUTPUT_LIMIT` characters (default 2000). Lists of members are capped at 100 entries inside the inner script.
+
+  **When to prefer `introspect_api` over the RAG endpoint:** use `introspect_api` when you need the exact signature or property list for the installed Blender version, since the Qdrant index reflects documentation that may lag the live API. Use `POST /api/v1/ask` for prose explanations and usage examples.
+
+- **get_scene_state** — return a compact summary of the current Blender scene (stub, implemented in US-32).
 
 In Phase 3, US-30 through US-32 fill in the real tool implementations; US-33 wires the FastAPI
 agent loop to connect to this server as an MCP client. The server holds no persistent state:

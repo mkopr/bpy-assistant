@@ -138,9 +138,50 @@ async def test_execute_bpy_falls_back_when_client_id_missing() -> None:
 
 
 @pytest.mark.asyncio
-async def test_introspect_api_is_stub() -> None:
-    with pytest.raises(NotImplementedError):
-        await introspect_api()
+async def test_introspect_api_calls_run_introspect_api() -> None:
+    expected_return = json.dumps(
+        {"found": True, "symbol": "bpy", "version": "4.3", "namespaces": ["bpy.data"]}
+    )
+    mock_settings = MagicMock()
+    with (
+        patch(
+            "app.mcp.server.run_introspect_api",
+            new=AsyncMock(return_value=expected_return),
+        ) as mock_run,
+        patch("app.mcp.server.get_settings", return_value=mock_settings),
+    ):
+        result = await introspect_api(symbol="")
+    assert result == expected_return
+    mock_run.assert_called_once_with(symbol="", settings=mock_settings)
+
+
+@pytest.mark.asyncio
+async def test_introspect_api_passes_symbol_through() -> None:
+    with (
+        patch(
+            "app.mcp.server.run_introspect_api",
+            new=AsyncMock(return_value="{}"),
+        ) as mock_run,
+        patch("app.mcp.server.get_settings", return_value=MagicMock()),
+    ):
+        await introspect_api(symbol="bpy.types.Mesh")
+    mock_run.assert_called_once()
+    assert mock_run.call_args[1]["symbol"] == "bpy.types.Mesh"
+
+
+def test_introspect_api_default_symbol_is_empty_string() -> None:
+    sig = inspect.signature(introspect_api)
+    assert sig.parameters["symbol"].default == ""
+
+
+def test_introspect_api_description_mentions_blender_version() -> None:
+    assert introspect_api.__doc__ is not None
+    doc = introspect_api.__doc__
+    assert (
+        "Blender version" in doc
+        or "installed Blender" in doc
+        or "pinned Blender" in doc
+    )
 
 
 @pytest.mark.asyncio

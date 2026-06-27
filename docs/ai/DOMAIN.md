@@ -129,3 +129,16 @@ inside total response latency.
 **wall-clock time** — the elapsed real time from the start to the finish of a pipeline stage or
 operation, as measured by `time.perf_counter()`. Used in benchmark scripts to identify
 bottlenecks. Distinct from CPU time, which excludes waiting for I/O or other processes.
+
+**bpy introspection (MCP)** — the `introspect_api` tool queries the live `bpy` module inside a
+headless Blender subprocess and returns a compact JSON summary of a symbol's properties, methods,
+and type information. Unlike the Qdrant-backed RAG index, introspection always reflects the exact
+Blender version installed on the host. The inner script (`scripts/_bpy_introspect_api_inner.py`)
+resolves the dotted symbol path via `getattr` traversal and `bl_rna` / `get_rna_type()` queries
+inside the running Blender process.
+
+**live API surface** — the set of attributes, properties, and method signatures exposed by a `bpy`
+symbol at runtime, obtained by querying `bpy.types.X.bl_rna` and `bpy.ops.X.get_rna_type()`
+inside a running Blender process. Distinct from documentation, which may describe a different
+version. The `introspect_api` MCP tool returns this live surface as compact JSON; results are
+bounded to 100 members per list and trimmed to `MCP_OUTPUT_LIMIT` characters.

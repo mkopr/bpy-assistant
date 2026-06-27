@@ -7,7 +7,7 @@ from typing import Any
 from mcp.server.fastmcp import Context, FastMCP
 
 from app.core.config import get_settings
-from app.mcp.blender import run_in_blender
+from app.mcp.blender import run_in_blender, run_introspect_api
 from app.mcp.session import get_or_create
 
 logger = logging.getLogger(__name__)
@@ -58,10 +58,16 @@ async def execute_bpy(code: str, ctx: Context[Any, Any]) -> str:
 async def introspect_api(symbol: str = "") -> str:
     """Return the live bpy attribute surface for the given symbol path.
 
-    Pass an empty string to list top-level namespaces; pass a dotted path such as
-    'bpy.types.Object' to receive its attributes, properties, and methods.
+    Results are scoped to the installed Blender version. Pass an empty string
+    or 'bpy' to list top-level namespaces. Pass a dotted path such as
+    'bpy.types.Object' to receive its attributes, properties, and methods with
+    their types. Results always reflect the pinned Blender version the server
+    is running against — not documentation snapshots or cached data.
+
+    Non-existent symbols return a not-found result rather than raising an error.
     """
-    raise NotImplementedError("implemented in US-31")
+    settings = get_settings()
+    return await run_introspect_api(symbol=symbol, settings=settings)
 
 
 @mcp.tool()
