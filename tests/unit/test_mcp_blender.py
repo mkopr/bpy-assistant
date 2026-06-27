@@ -15,6 +15,7 @@ from app.mcp.blender import (
     run_in_blender,
     run_introspect_api,
 )
+from scripts.inventory import BLENDER_VERSION
 
 
 def _make_settings(
@@ -196,7 +197,7 @@ async def test_run_introspect_api_returns_string_on_success(tmp_path: Path) -> N
     import json
 
     expected = json.dumps(
-        {"found": True, "symbol": "bpy", "version": "4.3", "namespaces": ["bpy.data"]}
+        {"found": True, "symbol": "bpy", "version": BLENDER_VERSION, "namespaces": ["bpy.data"]}
     )
     blender_path = tmp_path / "blender"
     blender_path.touch()
@@ -272,7 +273,7 @@ def test_run_introspect_api_sync_happy_path_reads_result(tmp_path: Path) -> None
     payload = {
         "found": True,
         "symbol": "bpy",
-        "version": "4.3",
+        "version": BLENDER_VERSION,
         "namespaces": ["bpy.data"],
     }
 

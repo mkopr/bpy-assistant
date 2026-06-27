@@ -13,6 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
+from scripts.inventory import BLENDER_VERSION
 from scripts.introspect import (
     _extract_symbol_name,
     _format_op_entry,
@@ -45,7 +46,7 @@ def _type_entry(**overrides: object) -> dict:
                 "parameters": [],
             }
         ],
-        "version": "5.1",
+        "version": BLENDER_VERSION,
     }
     entry.update(overrides)
     return entry
@@ -59,7 +60,7 @@ def _op_entry(**overrides: object) -> dict:
         "parameters": [
             {"name": "size", "type": "FLOAT", "description": "Size of the cube"}
         ],
-        "version": "5.1",
+        "version": BLENDER_VERSION,
     }
     entry.update(overrides)
     return entry
@@ -71,7 +72,7 @@ def _props_entry(**overrides: object) -> dict:
         "name": "BoolProperty",
         "signature": "(*, name='', description='', default=False)",
         "doc": "Returns a new boolean property definition. " * 3,
-        "version": "5.1",
+        "version": BLENDER_VERSION,
     }
     entry.update(overrides)
     return entry
@@ -83,7 +84,7 @@ def _utils_entry(**overrides: object) -> dict:
         "name": "blend_paths",
         "signature": "(absolute=False, packed=False, local=False)",
         "doc": "Returns a list of paths to external files referenced. " * 3,
-        "version": "5.1",
+        "version": BLENDER_VERSION,
     }
     entry.update(overrides)
     return entry
@@ -99,7 +100,7 @@ def _make_chunk_for_report(section_slug: str = "introspect-bpy-types") -> object
         text="# bpy.types.Mesh\n\nA mesh.\n" * 10,
         token_estimate=30,
         symbol_name="bpy.types.Mesh",
-        version="5.1",
+        version=BLENDER_VERSION,
         source_url="",
         content_type="api_reference",
         section_slug=section_slug,
@@ -319,10 +320,10 @@ def test_make_chunks_all_entries_have_positive_token_estimate() -> None:
 
 def test_make_chunks_version_inherited_from_entries() -> None:
     chunks = _make_chunks(
-        [_type_entry(version="5.1")], min_tokens=1, max_tokens=800, timestamp="T"
+        [_type_entry(version=BLENDER_VERSION)], min_tokens=1, max_tokens=800, timestamp="T"
     )
     for c in chunks:
-        assert c.version == "5.1"
+        assert c.version == BLENDER_VERSION
 
 
 def test_make_chunks_content_type_is_api_reference() -> None:
@@ -373,13 +374,13 @@ def test_make_chunks_timestamp_propagated() -> None:
 
 def test_render_report_includes_version_string() -> None:
     chunks = [_make_chunk_for_report("introspect-bpy-types")]
-    report = _render_report(chunks, "5.1", Path("/tmp/out.json"))  # type: ignore[arg-type]
-    assert "5.1" in report
+    report = _render_report(chunks, BLENDER_VERSION, Path("/tmp/out.json"))  # type: ignore[arg-type]
+    assert BLENDER_VERSION in report
 
 
 def test_render_report_includes_total_entry_count() -> None:
     chunks = [_make_chunk_for_report("introspect-bpy-types") for _ in range(7)]
-    report = _render_report(chunks, "5.1", Path("/tmp/out.json"))  # type: ignore[arg-type]
+    report = _render_report(chunks, BLENDER_VERSION, Path("/tmp/out.json"))  # type: ignore[arg-type]
     assert "Total introspected entries:" in report
     assert "7" in report
 
@@ -389,7 +390,7 @@ def test_render_report_includes_entries_by_section() -> None:
         _make_chunk_for_report("introspect-bpy-types"),
         _make_chunk_for_report("introspect-bpy-ops"),
     ]
-    report = _render_report(chunks, "5.1", Path("/tmp/out.json"))  # type: ignore[arg-type]
+    report = _render_report(chunks, BLENDER_VERSION, Path("/tmp/out.json"))  # type: ignore[arg-type]
     assert "introspect-bpy-types" in report
     assert "introspect-bpy-ops" in report
     assert "Entries by section:" in report
@@ -397,14 +398,14 @@ def test_render_report_includes_entries_by_section() -> None:
 
 def test_render_report_shows_token_distribution() -> None:
     chunks = [_make_chunk_for_report() for _ in range(3)]
-    report = _render_report(chunks, "5.1", Path("/tmp/out.json"))  # type: ignore[arg-type]
+    report = _render_report(chunks, BLENDER_VERSION, Path("/tmp/out.json"))  # type: ignore[arg-type]
     assert "Min:" in report
     assert "Median:" in report
     assert "Max:" in report
 
 
 def test_render_report_no_chunks_returns_message() -> None:
-    report = _render_report([], "5.1", Path("/tmp/out.json"))  # type: ignore[arg-type]
+    report = _render_report([], BLENDER_VERSION, Path("/tmp/out.json"))  # type: ignore[arg-type]
     assert "No entries produced" in report
 
 

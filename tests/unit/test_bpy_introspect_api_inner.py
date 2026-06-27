@@ -5,6 +5,8 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import MagicMock
 
+from scripts.inventory import BLENDER_VERSION
+
 
 def _load_inner() -> ModuleType:
     spec = importlib.util.spec_from_file_location(
@@ -24,7 +26,7 @@ _inner = _load_inner()
 
 def make_mock_bpy() -> MagicMock:
     bpy = MagicMock()
-    bpy.app.version_string = "4.3.0 (hash)"
+    bpy.app.version_string = f"{BLENDER_VERSION}.0 (hash)"
     return bpy
 
 
@@ -35,8 +37,8 @@ def make_mock_bpy() -> MagicMock:
 
 def test_get_version_extracts_major_minor() -> None:
     bpy = make_mock_bpy()
-    bpy.app.version_string = "4.3.2 (abc)"
-    assert _inner._get_version(bpy) == "4.3"
+    bpy.app.version_string = f"{BLENDER_VERSION}.2 (abc)"
+    assert _inner._get_version(bpy) == BLENDER_VERSION
 
 
 def test_get_version_falls_back_to_full_string() -> None:
@@ -52,7 +54,7 @@ def test_get_version_falls_back_to_full_string() -> None:
 
 def test_resolve_empty_symbol_returns_namespaces() -> None:
     bpy = make_mock_bpy()
-    result = _inner._resolve(bpy, "", "4.3")
+    result = _inner._resolve(bpy, "", BLENDER_VERSION)
     assert result["found"] is True
     assert result["symbol"] == "bpy"
     assert "namespaces" in result
@@ -61,7 +63,7 @@ def test_resolve_empty_symbol_returns_namespaces() -> None:
 
 def test_resolve_bpy_symbol_same_as_empty() -> None:
     bpy = make_mock_bpy()
-    result = _inner._resolve(bpy, "bpy", "4.3")
+    result = _inner._resolve(bpy, "bpy", BLENDER_VERSION)
     assert result["found"] is True
     assert result["symbol"] == "bpy"
 
@@ -74,7 +76,7 @@ def test_resolve_bpy_symbol_same_as_empty() -> None:
 def test_resolve_bpy_types_module_returns_member_list() -> None:
     bpy = make_mock_bpy()
     bpy.types = SimpleNamespace(Mesh=MagicMock(), Object=MagicMock(), Scene=MagicMock())
-    result = _inner._resolve(bpy, "bpy.types", "4.3")
+    result = _inner._resolve(bpy, "bpy.types", BLENDER_VERSION)
     assert result["found"] is True
     assert result["symbol"] == "bpy.types"
     assert result["count"] == 3
@@ -102,7 +104,7 @@ def test_resolve_bpy_type_found() -> None:
     mesh_cls = MagicMock()
     mesh_cls.bl_rna = mesh_rna
     bpy.types = SimpleNamespace(Mesh=mesh_cls)
-    result = _inner._resolve(bpy, "bpy.types.Mesh", "4.3")
+    result = _inner._resolve(bpy, "bpy.types.Mesh", BLENDER_VERSION)
     assert result["found"] is True
     assert result["description"] == "A mesh"
     props = result["properties"]
@@ -113,7 +115,7 @@ def test_resolve_bpy_type_found() -> None:
 def test_resolve_bpy_type_not_found() -> None:
     bpy = make_mock_bpy()
     bpy.types = SimpleNamespace()
-    result = _inner._resolve(bpy, "bpy.types.Nope", "4.3")
+    result = _inner._resolve(bpy, "bpy.types.Nope", BLENDER_VERSION)
     assert result["found"] is False
     assert result["symbol"] == "bpy.types.Nope"
 
@@ -122,7 +124,7 @@ def test_resolve_bpy_type_without_bl_rna_returns_not_found() -> None:
     bpy = make_mock_bpy()
     bare_cls = MagicMock(spec=[])
     bpy.types = SimpleNamespace(Bare=bare_cls)
-    result = _inner._resolve(bpy, "bpy.types.Bare", "4.3")
+    result = _inner._resolve(bpy, "bpy.types.Bare", BLENDER_VERSION)
     assert result["found"] is False
 
 
@@ -136,7 +138,7 @@ def test_resolve_bpy_ops_returns_module_list() -> None:
     bpy.ops = SimpleNamespace(
         mesh=MagicMock(), object=MagicMock(), armature=MagicMock()
     )
-    result = _inner._resolve(bpy, "bpy.ops", "4.3")
+    result = _inner._resolve(bpy, "bpy.ops", BLENDER_VERSION)
     assert result["found"] is True
     assert result["symbol"] == "bpy.ops"
     assert "bpy.ops.mesh" in result["modules"]
@@ -149,7 +151,7 @@ def test_resolve_bpy_ops_submodule_found() -> None:
         primitive_cube_add=MagicMock(), extrude_faces=MagicMock()
     )
     bpy.ops = SimpleNamespace(mesh=mesh_mod)
-    result = _inner._resolve(bpy, "bpy.ops.mesh", "4.3")
+    result = _inner._resolve(bpy, "bpy.ops.mesh", BLENDER_VERSION)
     assert result["found"] is True
     assert result["symbol"] == "bpy.ops.mesh"
     assert "bpy.ops.mesh.primitive_cube_add" in result["operators"]
@@ -158,7 +160,7 @@ def test_resolve_bpy_ops_submodule_found() -> None:
 def test_resolve_bpy_ops_submodule_not_found() -> None:
     bpy = make_mock_bpy()
     bpy.ops = SimpleNamespace()
-    result = _inner._resolve(bpy, "bpy.ops.nonexistent", "4.3")
+    result = _inner._resolve(bpy, "bpy.ops.nonexistent", BLENDER_VERSION)
     assert result["found"] is False
 
 
@@ -175,7 +177,7 @@ def test_resolve_bpy_op_found() -> None:
     op.get_rna_type.return_value = rna
     mesh_mod = SimpleNamespace(primitive_cube_add=op)
     bpy.ops = SimpleNamespace(mesh=mesh_mod)
-    result = _inner._resolve(bpy, "bpy.ops.mesh.primitive_cube_add", "4.3")
+    result = _inner._resolve(bpy, "bpy.ops.mesh.primitive_cube_add", BLENDER_VERSION)
     assert result["found"] is True
     assert result["description"] == "Add a cube"
     assert len(result["parameters"]) == 1
@@ -185,7 +187,7 @@ def test_resolve_bpy_op_found() -> None:
 def test_resolve_bpy_op_not_found_missing_module() -> None:
     bpy = make_mock_bpy()
     bpy.ops = SimpleNamespace()
-    result = _inner._resolve(bpy, "bpy.ops.ghost.method", "4.3")
+    result = _inner._resolve(bpy, "bpy.ops.ghost.method", BLENDER_VERSION)
     assert result["found"] is False
 
 
@@ -193,7 +195,7 @@ def test_resolve_bpy_op_not_found_missing_op() -> None:
     bpy = make_mock_bpy()
     mesh_mod = SimpleNamespace()
     bpy.ops = SimpleNamespace(mesh=mesh_mod)
-    result = _inner._resolve(bpy, "bpy.ops.mesh.nonexistent_op", "4.3")
+    result = _inner._resolve(bpy, "bpy.ops.mesh.nonexistent_op", BLENDER_VERSION)
     assert result["found"] is False
 
 
@@ -212,7 +214,7 @@ def test_resolve_bpy_props_module_returns_member_list() -> None:
         pass
 
     bpy.props = SimpleNamespace(FloatProperty=FloatProperty, IntProperty=IntProperty)
-    result = _inner._resolve(bpy, "bpy.props", "4.3")
+    result = _inner._resolve(bpy, "bpy.props", BLENDER_VERSION)
     assert result["found"] is True
     assert "bpy.props.FloatProperty" in result["members"]
 
@@ -224,7 +226,7 @@ def test_resolve_bpy_prop_found() -> None:
         """A float"""
 
     bpy.props = SimpleNamespace(FloatProperty=FloatProperty)
-    result = _inner._resolve(bpy, "bpy.props.FloatProperty", "4.3")
+    result = _inner._resolve(bpy, "bpy.props.FloatProperty", BLENDER_VERSION)
     assert result["found"] is True
     assert "signature" in result
     assert result["description"] == "A float"
@@ -233,7 +235,7 @@ def test_resolve_bpy_prop_found() -> None:
 def test_resolve_bpy_prop_not_found() -> None:
     bpy = make_mock_bpy()
     bpy.props = SimpleNamespace()
-    result = _inner._resolve(bpy, "bpy.props.Ghost", "4.3")
+    result = _inner._resolve(bpy, "bpy.props.Ghost", BLENDER_VERSION)
     assert result["found"] is False
 
 
@@ -245,7 +247,7 @@ def test_resolve_bpy_prop_not_found() -> None:
 def test_resolve_bpy_utils_module_returns_callable_members_only() -> None:
     bpy = make_mock_bpy()
     bpy.utils = SimpleNamespace(register_class=MagicMock(), NOT_CALLABLE=42)
-    result = _inner._resolve(bpy, "bpy.utils", "4.3")
+    result = _inner._resolve(bpy, "bpy.utils", BLENDER_VERSION)
     assert result["found"] is True
     assert "bpy.utils.register_class" in result["members"]
     assert not any(m.endswith("NOT_CALLABLE") for m in result["members"])
@@ -254,7 +256,7 @@ def test_resolve_bpy_utils_module_returns_callable_members_only() -> None:
 def test_resolve_bpy_util_found() -> None:
     bpy = make_mock_bpy()
     bpy.utils = SimpleNamespace(register_class=MagicMock())
-    result = _inner._resolve(bpy, "bpy.utils.register_class", "4.3")
+    result = _inner._resolve(bpy, "bpy.utils.register_class", BLENDER_VERSION)
     assert result["found"] is True
     assert "signature" in result
 
@@ -266,7 +268,7 @@ def test_resolve_bpy_util_found() -> None:
 
 def test_resolve_non_bpy_prefix_returns_not_found() -> None:
     bpy = make_mock_bpy()
-    result = _inner._resolve(bpy, "numpy.array", "4.3")
+    result = _inner._resolve(bpy, "numpy.array", BLENDER_VERSION)
     assert result["found"] is False
 
 
@@ -274,7 +276,7 @@ def test_resolve_members_truncated_at_max() -> None:
     bpy = make_mock_bpy()
     type_attrs = {f"Type{i}": MagicMock() for i in range(150)}
     bpy.types = SimpleNamespace(**type_attrs)
-    result = _inner._resolve(bpy, "bpy.types", "4.3")
+    result = _inner._resolve(bpy, "bpy.types", BLENDER_VERSION)
     assert result["count"] == 150
     assert len(result["members"]) == 100
     assert result["truncated"] is True

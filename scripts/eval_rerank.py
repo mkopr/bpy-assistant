@@ -5,6 +5,8 @@ import sys
 
 import httpx
 
+from scripts.inventory import BLENDER_VERSION
+
 QUERIES = [
     "bpy.types.Object",
     "how to create a mesh in blender",
@@ -19,7 +21,7 @@ def main() -> None:
         description="Compare pre- and post-rerank top-5 results for fixed queries."
     )
     parser.add_argument("--base-url", default="http://localhost:8000")
-    parser.add_argument("--version", default="5.1")
+    parser.add_argument("--version", default=BLENDER_VERSION)
     args = parser.parse_args()
 
     base_url: str = args.base_url

@@ -14,13 +14,14 @@ from app.retrieval.service import (
     _keyword_search,
     _rrf_merge,
 )
+from scripts.inventory import BLENDER_VERSION
 
 QUERIES: list[tuple[str, str]] = [
-    ("bpy.ops.mesh.primitive_cube_add", "5.1"),
-    ("how to get selected objects", "5.1"),
-    ("bpy.data.objects material slots", "5.1"),
-    ("depsgraph evaluated object", "5.1"),
-    ("vertex group weight painting", "5.1"),
+    ("bpy.ops.mesh.primitive_cube_add", BLENDER_VERSION),
+    ("how to get selected objects", BLENDER_VERSION),
+    ("bpy.data.objects material slots", BLENDER_VERSION),
+    ("depsgraph evaluated object", BLENDER_VERSION),
+    ("vertex group weight painting", BLENDER_VERSION),
 ]
 LIMIT = 10
 OVER_FETCH = LIMIT * 3

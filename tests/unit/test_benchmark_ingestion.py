@@ -19,16 +19,17 @@ from scripts.benchmark_ingestion import (
     _render_report,
     _write_findings,
 )
+from scripts.inventory import BLENDER_VERSION
 
 
 def _make_chunk(chunk_id: str = "bpy-types-0000") -> dict[str, Any]:
     return {
         "chunk_id": chunk_id,
         "text": f"text for {chunk_id}",
-        "filename": "blender-5.1-api-bpy-types.txt",
+        "filename": f"blender-{BLENDER_VERSION}-api-bpy-types.txt",
         "symbol_name": "bpy.types",
-        "version": "5.1",
-        "source_url": "https://docs.blender.org/api/5.1/bpy.types.html",
+        "version": BLENDER_VERSION,
+        "source_url": f"https://docs.blender.org/api/{BLENDER_VERSION}/bpy.types.html",
         "content_type": "api_reference",
         "section_slug": "bpy-types",
         "chunked_at": "2026-01-01T00:00:00Z",

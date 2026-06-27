@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
+from scripts.inventory import BLENDER_VERSION
 from scripts.normalize import (
     NormalizeResult,
     _collapse_blank_lines,
@@ -25,7 +26,7 @@ _SEP = "=" * 80
 
 _VALID_HEADER = (
     f"{_SEP}\n"
-    "BLENDER 5.1 PYTHON API REFERENCE\n"
+    f"BLENDER {BLENDER_VERSION} PYTHON API REFERENCE\n"
     "Generated: 2026-06-23\n"
     "Source: docs.blender.org/api/current/\n"
     f"{_SEP}\n"
@@ -37,7 +38,7 @@ def test_strip_header_removes_block() -> None:
     text = _VALID_HEADER + f"{_SEP}\nBMesh Module (bmesh)\n{_SEP}\n"
     result, was_found = _strip_header(text)
     assert was_found is True
-    assert "BLENDER 5.1 PYTHON API REFERENCE" not in result
+    assert f"BLENDER {BLENDER_VERSION} PYTHON API REFERENCE" not in result
 
 
 def test_strip_header_idempotent() -> None:
@@ -63,7 +64,7 @@ def test_has_intro_boilerplate_false() -> None:
 def test_find_boilerplate_end_finds_first_non_boilerplate_separator() -> None:
     lines = [
         _SEP,
-        "Blender 5.1 Python API Documentation",
+        f"Blender {BLENDER_VERSION} Python API Documentation",
         _SEP,
         "",
         _SEP,
@@ -81,7 +82,7 @@ def test_find_boilerplate_end_finds_first_non_boilerplate_separator() -> None:
 def test_find_boilerplate_end_returns_len_for_all_boilerplate() -> None:
     lines = [
         _SEP,
-        "Blender 5.1 Python API Documentation",
+        f"Blender {BLENDER_VERSION} Python API Documentation",
         _SEP,
         "",
         _SEP,
@@ -113,7 +114,7 @@ def test_strip_intro_boilerplate_removes_shared_intro() -> None:
     real = f"{_SEP}\nCompositorNode(NodeInternal)\n{_SEP}\n\nreal API content\n"
     text = boilerplate + real
     result, count = _strip_intro_boilerplate(text)
-    assert "Blender 5.1 Python API Documentation" not in result
+    assert f"Blender {BLENDER_VERSION} Python API Documentation" not in result
     assert "CompositorNode(NodeInternal)" in result
     assert count > 0
 
@@ -152,7 +153,7 @@ def test_write_output_writes_changed_content(tmp_path: Path) -> None:
 def test_render_contains_summary_fields() -> None:
     results = [
         NormalizeResult(
-            filename="blender-5.1-api-bmesh.txt",
+            filename=f"blender-{BLENDER_VERSION}-api-bmesh.txt",
             lines_before=1000,
             lines_after=994,
             header_removed=True,
@@ -161,7 +162,7 @@ def test_render_contains_summary_fields() -> None:
             written=True,
         ),
         NormalizeResult(
-            filename="blender-5.1-api-bpy-ops.txt",
+            filename=f"blender-{BLENDER_VERSION}-api-bpy-ops.txt",
             lines_before=50000,
             lines_after=44938,
             header_removed=True,
@@ -173,5 +174,5 @@ def test_render_contains_summary_fields() -> None:
     report = _render(results, Path("/fake/scrapped_docs"), Path("/fake/cleaned_docs"))
     assert "Files written:" in report
     assert "Header removed:" in report
-    assert "blender-5.1-api-bmesh.txt" in report
-    assert "blender-5.1-api-bpy-ops.txt" in report
+    assert f"blender-{BLENDER_VERSION}-api-bmesh.txt" in report
+    assert f"blender-{BLENDER_VERSION}-api-bpy-ops.txt" in report

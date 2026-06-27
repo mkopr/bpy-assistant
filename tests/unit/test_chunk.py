@@ -20,6 +20,7 @@ from scripts.chunk import (
     _split_on_separator,
     _split_thick,
 )
+from scripts.inventory import BLENDER_VERSION
 
 _SEP = "=" * 80
 
@@ -34,10 +35,10 @@ def _make_doc(*sections: tuple[str, str]) -> str:
 
 def _stub_meta(**overrides: str) -> dict[str, str]:
     base: dict[str, str] = {
-        "filename": "blender-5.1-api-bpy-types.txt",
+        "filename": f"blender-{BLENDER_VERSION}-api-bpy-types.txt",
         "symbol_name": "bpy.types",
-        "version": "5.1",
-        "source_url": "https://docs.blender.org/api/5.1/bpy.types.html",
+        "version": BLENDER_VERSION,
+        "source_url": f"https://docs.blender.org/api/{BLENDER_VERSION}/bpy.types.html",
         "content_type": "api_reference",
         "section_slug": "bpy-types",
     }
@@ -267,8 +268,8 @@ def test_render_report_shows_total_count() -> None:
             text="A" * 200,
             token_estimate=50,
             symbol_name="bpy.types",
-            version="5.1",
-            source_url="https://docs.blender.org/api/5.1/bpy.types.html",
+            version=BLENDER_VERSION,
+            source_url=f"https://docs.blender.org/api/{BLENDER_VERSION}/bpy.types.html",
             content_type="api_reference",
             section_slug="bpy-types",
             chunked_at="2026-01-01T00:00:00Z",
@@ -288,8 +289,8 @@ def test_render_report_shows_min_median_max() -> None:
             text="A" * (200 + i * 40),
             token_estimate=50 + i * 10,
             symbol_name="bpy.types",
-            version="5.1",
-            source_url="https://docs.blender.org/api/5.1/bpy.types.html",
+            version=BLENDER_VERSION,
+            source_url=f"https://docs.blender.org/api/{BLENDER_VERSION}/bpy.types.html",
             content_type="api_reference",
             section_slug="bpy-types",
             chunked_at="2026-01-01T00:00:00Z",
@@ -311,8 +312,8 @@ def test_render_report_shows_skipped_count() -> None:
             text="A" * 200,
             token_estimate=50,
             symbol_name="bpy.types",
-            version="5.1",
-            source_url="https://docs.blender.org/api/5.1/bpy.types.html",
+            version=BLENDER_VERSION,
+            source_url=f"https://docs.blender.org/api/{BLENDER_VERSION}/bpy.types.html",
             content_type="api_reference",
             section_slug="bpy-types",
             chunked_at="2026-01-01T00:00:00Z",

@@ -19,13 +19,14 @@ from app.agent.service import (
 )
 from app.core.config import Settings
 from app.retrieval.schemas import ChunkResult, SearchResponse
+from scripts.inventory import BLENDER_VERSION
 
 
 def _chunk(
     chunk_id: str,
     text: str,
     symbol_name: str = "sym",
-    source_url: str = "https://docs.blender.org/api/5.1/bpy.types.html",
+    source_url: str = f"https://docs.blender.org/api/{BLENDER_VERSION}/bpy.types.html",
 ) -> ChunkResult:
     return ChunkResult(
         chunk_id=chunk_id,
@@ -114,7 +115,7 @@ async def test_prepare_generation_returns_false_when_no_results() -> None:
     ):
         found, prompt, citations = await prepare_generation(
             query="q",
-            version="5.1",
+            version=BLENDER_VERSION,
             limit=5,
             rerank=True,
             qdrant=MagicMock(),
@@ -137,7 +138,7 @@ async def test_prepare_generation_returns_citations_for_results() -> None:
     ):
         found, prompt, citations = await prepare_generation(
             query="how to add a cube",
-            version="5.1",
+            version=BLENDER_VERSION,
             limit=5,
             rerank=True,
             qdrant=MagicMock(),

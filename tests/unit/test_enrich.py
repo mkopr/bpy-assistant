@@ -22,14 +22,15 @@ from scripts.enrich import (
     _validate_entry,
     _write_json,
 )
+from scripts.inventory import BLENDER_VERSION
 
 
 def _stub_entry(
     *,
-    filename: str = "blender-5.1-api-bpy-types.txt",
+    filename: str = f"blender-{BLENDER_VERSION}-api-bpy-types.txt",
     symbol_name: str | None = "bpy.types",
-    version: str | None = "5.1",
-    source_url: str | None = "https://docs.blender.org/api/5.1/bpy.types.html",
+    version: str | None = BLENDER_VERSION,
+    source_url: str | None = f"https://docs.blender.org/api/{BLENDER_VERSION}/bpy.types.html",
     content_type: str | None = "api_reference",
     section_slug: str | None = "bpy-types",
     flagged: bool = False,
@@ -67,16 +68,16 @@ def test_derive_symbol_name_returns_none_for_unknown() -> None:
 
 
 def test_build_source_url_returns_versioned_url() -> None:
-    url = _build_source_url("5.1", "bpy-types")
+    url = _build_source_url(BLENDER_VERSION, "bpy-types")
     assert url is not None
-    assert "5.1" in url
+    assert BLENDER_VERSION in url
     assert "bpy.types" in url
     assert url.startswith("https://docs.blender.org/api/")
     assert url.endswith(".html")
 
 
 def test_build_source_url_returns_none_for_unknown() -> None:
-    assert _build_source_url("5.1", "totally-unknown-slug") is None
+    assert _build_source_url(BLENDER_VERSION, "totally-unknown-slug") is None
 
 
 def test_validate_entry_accepts_complete_entry() -> None:
@@ -116,8 +117,8 @@ def test_validate_entry_rejects_missing_content_type() -> None:
 
 def test_enrich_all_enriches_known_section() -> None:
     record: dict[str, object] = {
-        "filename": "blender-5.1-api-bpy-types.txt",
-        "version": "5.1",
+        "filename": f"blender-{BLENDER_VERSION}-api-bpy-types.txt",
+        "version": BLENDER_VERSION,
         "section_slug": "bpy-types",
         "content_type": "api_reference",
         "rule_applied": "section_slug_mapping",
@@ -129,13 +130,13 @@ def test_enrich_all_enriches_known_section() -> None:
     assert not entry.flagged
     assert entry.symbol_name == "bpy.types"
     assert entry.source_url is not None
-    assert "5.1" in entry.source_url
+    assert BLENDER_VERSION in entry.source_url
 
 
 def test_enrich_all_flags_unknown_section() -> None:
     record: dict[str, object] = {
-        "filename": "blender-5.1-api-unknown-thing.txt",
-        "version": "5.1",
+        "filename": f"blender-{BLENDER_VERSION}-api-unknown-thing.txt",
+        "version": BLENDER_VERSION,
         "section_slug": "unknown-thing",
         "content_type": "api_reference",
         "rule_applied": "section_slug_mapping",
@@ -149,11 +150,11 @@ def test_enrich_all_flags_unknown_section() -> None:
 
 def test_write_json_produces_valid_json(tmp_path: Path) -> None:
     entries = [
-        _stub_entry(filename="blender-5.1-api-bpy-types.txt"),
+        _stub_entry(filename=f"blender-{BLENDER_VERSION}-api-bpy-types.txt"),
         _stub_entry(
-            filename="blender-5.1-api-gpu.txt",
+            filename=f"blender-{BLENDER_VERSION}-api-gpu.txt",
             symbol_name="gpu",
-            source_url="https://docs.blender.org/api/5.1/gpu.html",
+            source_url=f"https://docs.blender.org/api/{BLENDER_VERSION}/gpu.html",
             section_slug="gpu",
         ),
     ]
@@ -179,7 +180,7 @@ def test_write_json_produces_valid_json(tmp_path: Path) -> None:
 def test_write_json_omits_flagged_entries(tmp_path: Path) -> None:
     normal = _stub_entry()
     bad = _stub_entry(
-        filename="blender-5.1-api-unknown.txt",
+        filename=f"blender-{BLENDER_VERSION}-api-unknown.txt",
         symbol_name=None,
         source_url=None,
         section_slug="unknown",
@@ -190,7 +191,7 @@ def test_write_json_omits_flagged_entries(tmp_path: Path) -> None:
     _write_json([normal, bad], out)
     records = json.loads(out.read_text(encoding="utf-8"))
     assert len(records) == 1
-    assert records[0]["filename"] == "blender-5.1-api-bpy-types.txt"
+    assert records[0]["filename"] == f"blender-{BLENDER_VERSION}-api-bpy-types.txt"
 
 
 def test_render_shows_accepted_count() -> None:
@@ -207,7 +208,7 @@ def test_render_shows_rejected_count() -> None:
 
 def test_render_shows_rejection_reason() -> None:
     bad = _stub_entry(
-        filename="blender-5.1-api-unknown.txt",
+        filename=f"blender-{BLENDER_VERSION}-api-unknown.txt",
         symbol_name=None,
         source_url=None,
         section_slug="unknown",

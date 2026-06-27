@@ -27,14 +27,14 @@ from scripts.inventory import BLENDER_VERSION, KNOWN_SECTIONS
 
 def _stub_entry(
     *,
-    filename: str = "blender-5.1-api-bpy-types.txt",
+    filename: str = f"blender-{BLENDER_VERSION}-api-bpy-types.txt",
     content_type: str | None = "api_reference",
     flagged: bool = False,
     flag_reason: str = "",
 ) -> ClassificationEntry:
     return ClassificationEntry(
         filename=filename,
-        version="5.1" if not flagged else None,
+        version=BLENDER_VERSION if not flagged else None,
         section_slug="bpy-types" if not flagged else None,
         content_type=content_type,
         rule_applied="section_slug_mapping" if not flagged else "",
@@ -103,8 +103,8 @@ def test_scan_flags_bad_filename(tmp_path: Path) -> None:
 
 def test_write_json_produces_valid_json(tmp_path: Path) -> None:
     entries = [
-        _stub_entry(filename="blender-5.1-api-bpy-types.txt"),
-        _stub_entry(filename="blender-5.1-api-gpu.txt"),
+        _stub_entry(filename=f"blender-{BLENDER_VERSION}-api-bpy-types.txt"),
+        _stub_entry(filename=f"blender-{BLENDER_VERSION}-api-gpu.txt"),
     ]
     out = tmp_path / "out.json"
     _write_json(entries, out)
@@ -124,7 +124,7 @@ def test_write_json_produces_valid_json(tmp_path: Path) -> None:
 
 
 def test_write_json_omits_flagged_entries(tmp_path: Path) -> None:
-    normal = _stub_entry(filename="blender-5.1-api-bpy-types.txt")
+    normal = _stub_entry(filename=f"blender-{BLENDER_VERSION}-api-bpy-types.txt")
     bad = _stub_entry(
         filename="bad-file.txt",
         content_type=None,
@@ -135,17 +135,17 @@ def test_write_json_omits_flagged_entries(tmp_path: Path) -> None:
     _write_json([normal, bad], out)
     records = json.loads(out.read_text(encoding="utf-8"))
     assert len(records) == 1
-    assert records[0]["filename"] == "blender-5.1-api-bpy-types.txt"
+    assert records[0]["filename"] == f"blender-{BLENDER_VERSION}-api-bpy-types.txt"
 
 
 def test_render_contains_type_column(tmp_path: Path) -> None:
     entries = [
         _stub_entry(
-            filename="blender-5.1-api-bpy-types.txt", content_type="api_reference"
+            filename=f"blender-{BLENDER_VERSION}-api-bpy-types.txt", content_type="api_reference"
         ),
         ClassificationEntry(
-            filename="blender-5.1-api-info.txt",
-            version="5.1",
+            filename=f"blender-{BLENDER_VERSION}-api-info.txt",
+            version=BLENDER_VERSION,
             section_slug="info",
             content_type="conceptual",
             rule_applied="section_slug_mapping",

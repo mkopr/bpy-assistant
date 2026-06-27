@@ -13,11 +13,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 _HEADER_RE = re.compile(r"\A={80}\n[^\n]+\nGenerated:[^\n]*\nSource:[^\n]*\n={80}\n\n")
+_INTRO_TITLE_RE = re.compile(r"Blender \d+\.\d+ Python API Documentation")
 
 _BOILERPLATE_SECTION_TITLES: frozenset[str] = frozenset(
     {
         "",
-        "Blender 5.1 Python API Documentation",
         "Quickstart",
         "API Overview",
         "API Reference Usage",
@@ -68,7 +68,7 @@ def _has_intro_boilerplate(text: str) -> bool:
     lines = text.splitlines()
     for i, line in enumerate(lines):
         if line == sep and i + 1 < len(lines):
-            return lines[i + 1] == "Blender 5.1 Python API Documentation"
+            return bool(_INTRO_TITLE_RE.match(lines[i + 1]))
     return False
 
 
@@ -80,7 +80,8 @@ def _find_boilerplate_end(lines: list[str]) -> int:
     sep = "=" * 80
     for i, line in enumerate(lines):
         if line == sep and i + 1 < len(lines):
-            if lines[i + 1] not in _BOILERPLATE_SECTION_TITLES:
+            title = lines[i + 1]
+            if title not in _BOILERPLATE_SECTION_TITLES and not _INTRO_TITLE_RE.match(title):
                 return i
     return len(lines)
 

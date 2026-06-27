@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock, patch
 
 from starlette.testclient import TestClient
 
+from scripts.inventory import BLENDER_VERSION
+
 
 def test_ask_missing_collection_returns_404(client: TestClient) -> None:
     response = client.post(
@@ -28,7 +30,7 @@ def test_ask_streams_correct_content_type_header(client: TestClient) -> None:
     ):
         response = client.post(
             "/api/v1/ask",
-            json={"query": "test", "version": "5.1", "limit": 5},
+            json={"query": "test", "version": BLENDER_VERSION, "limit": 5},
         )
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
@@ -42,7 +44,7 @@ def test_ask_not_found_path_emits_not_found_event(client: TestClient) -> None:
     ):
         response = client.post(
             "/api/v1/ask",
-            json={"query": "test", "version": "5.1", "limit": 5},
+            json={"query": "test", "version": BLENDER_VERSION, "limit": 5},
         )
     assert "not_found" in response.text
     assert "event: not_found" in response.text
@@ -56,7 +58,7 @@ def test_ask_streams_no_cache_control_header(client: TestClient) -> None:
     ):
         response = client.post(
             "/api/v1/ask",
-            json={"query": "test", "version": "5.1", "limit": 5},
+            json={"query": "test", "version": BLENDER_VERSION, "limit": 5},
         )
     assert "cache-control" in response.headers
     assert response.headers["cache-control"] == "no-cache"

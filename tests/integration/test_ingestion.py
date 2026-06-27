@@ -10,6 +10,7 @@ from arq.jobs import JobResult, JobStatus
 from starlette.testclient import TestClient
 
 from app.main import app
+from scripts.inventory import BLENDER_VERSION
 
 
 @pytest.fixture
@@ -125,7 +126,7 @@ def test_get_job_status_running(client: TestClient) -> None:
 
 def test_get_job_status_complete(client: TestClient) -> None:
     job_result = _make_job_result(
-        success=True, result={"processed": 55, "collection": "bpy-4.3"}
+        success=True, result={"processed": 55, "collection": f"bpy-{BLENDER_VERSION}"}
     )
     with patch("app.ingestion.router.Job") as MockJob:
         MockJob.return_value = _make_job_mock(JobStatus.complete, job_result)

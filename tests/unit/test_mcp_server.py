@@ -10,6 +10,7 @@ import pytest
 
 from app.mcp.blender import ExecutionResult
 from app.mcp.server import execute_bpy, get_scene_state, introspect_api
+from scripts.inventory import BLENDER_VERSION
 
 
 def test_execute_bpy_requires_code_parameter() -> None:
@@ -55,7 +56,7 @@ async def test_execute_bpy_returns_success_json() -> None:
         patch(
             "app.mcp.server.run_in_blender",
             new=AsyncMock(
-                return_value=ExecutionResult(success=True, output="Blender 4.3.2")
+                return_value=ExecutionResult(success=True, output=f"Blender {BLENDER_VERSION}.2")
             ),
         ),
         patch("app.mcp.server.get_or_create", return_value=mock_session),
@@ -64,7 +65,7 @@ async def test_execute_bpy_returns_success_json() -> None:
 
     parsed = json.loads(result)
     assert parsed["status"] == "success"
-    assert parsed["output"] == "Blender 4.3.2"
+    assert parsed["output"] == f"Blender {BLENDER_VERSION}.2"
 
 
 @pytest.mark.asyncio
@@ -140,7 +141,7 @@ async def test_execute_bpy_falls_back_when_client_id_missing() -> None:
 @pytest.mark.asyncio
 async def test_introspect_api_calls_run_introspect_api() -> None:
     expected_return = json.dumps(
-        {"found": True, "symbol": "bpy", "version": "4.3", "namespaces": ["bpy.data"]}
+        {"found": True, "symbol": "bpy", "version": BLENDER_VERSION, "namespaces": ["bpy.data"]}
     )
     mock_settings = MagicMock()
     with (

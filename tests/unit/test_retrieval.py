@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from qdrant_client.models import Record, ScoredPoint
 
 from app.retrieval.service import _rrf_merge, hybrid_search
+from scripts.inventory import BLENDER_VERSION
 
 
 def _make_scored_point(chunk_id: str, score: float = 1.0) -> ScoredPoint:
@@ -179,7 +180,7 @@ async def test_dense_and_keyword_overlap_execution() -> None:
         patch("app.retrieval.service._keyword_search", slow_keyword),
     ):
         await hybrid_search(
-            "test query", "5.1", 5, qdrant_mock, AsyncMock(), "model", rerank=False
+            "test query", BLENDER_VERSION, 5, qdrant_mock, AsyncMock(), "model", rerank=False
         )
 
     assert "keyword_start" in events
@@ -200,7 +201,7 @@ async def test_concurrent_produces_same_results_as_sequential() -> None:
         patch("app.retrieval.service._keyword_search", AsyncMock(return_value=keyword)),
     ):
         response = await hybrid_search(
-            "test query", "5.1", 5, qdrant_mock, AsyncMock(), "model", rerank=False
+            "test query", BLENDER_VERSION, 5, qdrant_mock, AsyncMock(), "model", rerank=False
         )
 
     expected = _rrf_merge(dense, keyword, 5)
@@ -233,7 +234,7 @@ async def test_embed_failure_raises_502() -> None:
     ):
         with pytest.raises(HTTPException) as exc_info:
             await hybrid_search(
-                "test", "5.1", 5, qdrant_mock, AsyncMock(), "model", rerank=False
+                "test", BLENDER_VERSION, 5, qdrant_mock, AsyncMock(), "model", rerank=False
             )
 
     assert exc_info.value.status_code == 502
@@ -272,7 +273,7 @@ async def test_concurrent_latency_below_sequential_sum() -> None:
         patch("app.retrieval.service._keyword_search", keyword_50ms),
     ):
         await hybrid_search(
-            "test", "5.1", 5, qdrant_mock, AsyncMock(), "model", rerank=False
+            "test", BLENDER_VERSION, 5, qdrant_mock, AsyncMock(), "model", rerank=False
         )
     elapsed = time.perf_counter() - start
 

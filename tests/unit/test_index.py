@@ -15,18 +15,19 @@ from scripts.index import (
     _collection_name,
     _render_report,
 )
+from scripts.inventory import BLENDER_VERSION
 
 
 def _make_chunk(chunk_id: str, **overrides: str) -> dict[str, object]:
     base: dict[str, object] = {
         "chunk_id": chunk_id,
-        "filename": "blender-5.1-api-bpy-types.txt",
+        "filename": f"blender-{BLENDER_VERSION}-api-bpy-types.txt",
         "chunk_index": 0,
         "text": "some text content",
         "token_estimate": 4,
         "symbol_name": "bpy.types",
-        "version": "5.1",
-        "source_url": "https://docs.blender.org/api/5.1/bpy.types.html",
+        "version": BLENDER_VERSION,
+        "source_url": f"https://docs.blender.org/api/{BLENDER_VERSION}/bpy.types.html",
         "content_type": "api_reference",
         "section_slug": "bpy-types",
         "chunked_at": "2026-01-01T00:00:00Z",
@@ -41,7 +42,7 @@ def _make_chunk(chunk_id: str, **overrides: str) -> dict[str, object]:
 
 
 def test_collection_name_replaces_dots() -> None:
-    assert _collection_name("5.1") == "bpy-5-1"
+    assert _collection_name(BLENDER_VERSION) == f"bpy-{BLENDER_VERSION.replace('.', '-')}"
 
 
 def test_collection_name_major_only() -> None:
@@ -123,22 +124,22 @@ def test_build_points_length_mismatch_raises() -> None:
 
 
 def test_render_report_shows_written() -> None:
-    report = _render_report(written=42, skipped=0, collection="bpy-5-1")
+    report = _render_report(written=42, skipped=0, collection=f"bpy-{BLENDER_VERSION.replace('.', '-')}")
     assert "written" in report
     assert "42" in report
 
 
 def test_render_report_shows_collection() -> None:
-    report = _render_report(written=10, skipped=0, collection="bpy-5-1")
+    report = _render_report(written=10, skipped=0, collection=f"bpy-{BLENDER_VERSION.replace('.', '-')}")
     assert "bpy-5-1" in report
 
 
 def test_render_report_zero_skips_omits_skipped_line() -> None:
-    report = _render_report(written=10, skipped=0, collection="bpy-5-1")
+    report = _render_report(written=10, skipped=0, collection=f"bpy-{BLENDER_VERSION.replace('.', '-')}")
     assert "skipped" not in report
 
 
 def test_render_report_nonzero_skips_shows_skipped() -> None:
-    report = _render_report(written=10, skipped=2, collection="bpy-5-1")
+    report = _render_report(written=10, skipped=2, collection=f"bpy-{BLENDER_VERSION.replace('.', '-')}")
     assert "skipped" in report
     assert "2" in report
