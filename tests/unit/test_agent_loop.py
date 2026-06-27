@@ -9,6 +9,8 @@ from fastapi import HTTPException
 
 from app.agent.loop import (
     _build_initial_messages,
+    _extract_tool_status,
+    _format_tool_content,
     _mcp_tools_to_ollama,
     run_agent_loop,
 )
@@ -374,3 +376,237 @@ async def test_run_agent_loop_non_execute_bpy_tool_has_ok_status() -> None:
         )
 
     assert result.iterations[0].status == "ok"
+
+
+# ── _extract_tool_status ─────────────────────────────────────────────────────
+
+
+def test_extract_tool_status_execute_bpy_success() -> None:
+    assert (
+        _extract_tool_status("execute_bpy", '{"status":"success","output":""}')
+        == "success"
+    )
+
+
+def test_extract_tool_status_execute_bpy_error() -> None:
+    assert (
+        _extract_tool_status(
+            "execute_bpy", '{"status":"error","output":"Traceback..."}'
+        )
+        == "error"
+    )
+
+
+def test_extract_tool_status_introspect_api_with_error_key() -> None:
+    assert (
+        _extract_tool_status("introspect_api", '{"found":false,"error":"timed out"}')
+        == "error"
+    )
+
+
+def test_extract_tool_status_introspect_api_not_found_no_error_key() -> None:
+    # {"found": false} without "error" key is a normal not-found result, not a failure
+    assert (
+        _extract_tool_status(
+            "introspect_api", '{"found":false,"symbol":"bpy.x","version":"5.1"}'
+        )
+        == "ok"
+    )
+
+
+def test_extract_tool_status_get_scene_state_with_error_key() -> None:
+    assert (
+        _extract_tool_status(
+            "get_scene_state", '{"objects":[],"error":"Blender not found"}'
+        )
+        == "error"
+    )
+
+
+def test_extract_tool_status_get_scene_state_ok() -> None:
+    assert (
+        _extract_tool_status("get_scene_state", '{"objects":[{"name":"Cube"}]}') == "ok"
+    )
+
+
+def test_extract_tool_status_invalid_json_returns_ok() -> None:
+    assert _extract_tool_status("execute_bpy", "not json") == "ok"
+
+
+# ── _format_tool_content ─────────────────────────────────────────────────────
+
+
+def test_format_tool_content_error_adds_prefix() -> None:
+    out = _format_tool_content("error", '{"status":"error","output":"boom"}')
+    assert out.startswith("[TOOL ERROR]\n")
+    assert "boom" in out
+
+
+def test_format_tool_content_ok_returns_unchanged() -> None:
+    raw = '{"found":true}'
+    assert _format_tool_content("ok", raw) == raw
+
+
+def test_format_tool_content_success_returns_unchanged() -> None:
+    raw = '{"status":"success","output":""}'
+    assert _format_tool_content("success", raw) == raw
+
+
+# ── run_agent_loop — error surfacing integration ─────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_run_agent_loop_introspect_api_error_gets_error_status() -> None:
+    session = _make_session(tool_names=["introspect_api"])
+    session.call_tool = AsyncMock(
+        return_value=_make_tool_call_result('{"found":false,"error":"timed out"}')
+    )
+    tc = {"function": {"name": "introspect_api", "arguments": {"symbol": "bpy.bad"}}}
+    ollama = MagicMock()
+    ollama.post = AsyncMock(
+        side_effect=[
+            _make_ollama_response(tool_calls=[tc]),
+            _make_ollama_response(content="done", tool_calls=[]),
+        ]
+    )
+    mock_sse, mock_cs = _make_mcp_patches(session)
+    with (
+        patch("app.agent.loop.sse_client", mock_sse),
+        patch("app.agent.loop.ClientSession", mock_cs),
+    ):
+        result = await run_agent_loop(
+            AgentRunRequest(steps=["1. introspect bad symbol"]),
+            ollama,
+            _make_settings(),
+        )
+    assert result.iterations[0].status == "error"
+
+
+@pytest.mark.asyncio
+async def test_run_agent_loop_error_tool_message_has_prefix() -> None:
+    session = _make_session()
+    session.call_tool = AsyncMock(
+        return_value=_make_tool_call_result(
+            '{"status":"error","output":"NameError: x"}'
+        )
+    )
+    tc = {"function": {"name": "execute_bpy", "arguments": {"code": "x"}}}
+    ollama = MagicMock()
+    captured_messages: list[dict] = []
+
+    async def capture_post(url: str, **kwargs: object) -> MagicMock:
+        msgs = kwargs.get("json", {}).get("messages", [])  # type: ignore[union-attr]
+        captured_messages.extend(msgs)
+        if len(captured_messages) < 4:
+            return _make_ollama_response(tool_calls=[tc])
+        return _make_ollama_response(content="fixed", tool_calls=[])
+
+    ollama.post = AsyncMock(side_effect=capture_post)
+    mock_sse, mock_cs = _make_mcp_patches(session)
+    with (
+        patch("app.agent.loop.sse_client", mock_sse),
+        patch("app.agent.loop.ClientSession", mock_cs),
+    ):
+        await run_agent_loop(
+            AgentRunRequest(steps=["1. run bad code"], max_iterations=2),
+            ollama,
+            _make_settings(),
+        )
+    tool_messages = [m for m in captured_messages if m.get("role") == "tool"]
+    assert any("[TOOL ERROR]" in m["content"] for m in tool_messages)
+
+
+@pytest.mark.asyncio
+async def test_run_agent_loop_call_tool_exception_continues_loop() -> None:
+    session = _make_session()
+    session.call_tool = AsyncMock(side_effect=RuntimeError("connection dropped"))
+    tc = {"function": {"name": "execute_bpy", "arguments": {"code": "pass"}}}
+    ollama = MagicMock()
+    ollama.post = AsyncMock(
+        side_effect=[
+            _make_ollama_response(tool_calls=[tc]),
+            _make_ollama_response(content="recovered", tool_calls=[]),
+        ]
+    )
+    mock_sse, mock_cs = _make_mcp_patches(session)
+    with (
+        patch("app.agent.loop.sse_client", mock_sse),
+        patch("app.agent.loop.ClientSession", mock_cs),
+    ):
+        result = await run_agent_loop(
+            AgentRunRequest(steps=["1. do something"]),
+            ollama,
+            _make_settings(),
+        )
+    assert result.iterations[0].status == "error"
+    assert result.answer == "recovered"
+    assert result.iteration_limit_reached is False
+
+
+@pytest.mark.asyncio
+async def test_run_agent_loop_error_iteration_logged_at_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    session = _make_session()
+    session.call_tool = AsyncMock(
+        return_value=_make_tool_call_result('{"status":"error","output":"SyntaxError"}')
+    )
+    tc = {"function": {"name": "execute_bpy", "arguments": {"code": "???"}}}
+    ollama = MagicMock()
+    ollama.post = AsyncMock(
+        side_effect=[
+            _make_ollama_response(tool_calls=[tc]),
+            _make_ollama_response(content="done", tool_calls=[]),
+        ]
+    )
+    mock_sse, mock_cs = _make_mcp_patches(session)
+    with (
+        patch("app.agent.loop.sse_client", mock_sse),
+        patch("app.agent.loop.ClientSession", mock_cs),
+    ):
+        with caplog.at_level(logging.WARNING, logger="app.agent.loop"):
+            await run_agent_loop(
+                AgentRunRequest(steps=["1. bad code"]),
+                ollama,
+                _make_settings(),
+            )
+    assert any(r.levelno == logging.WARNING for r in caplog.records)
+    assert any(
+        "execute_bpy" in r.message
+        for r in caplog.records
+        if r.levelno == logging.WARNING
+    )
+
+
+@pytest.mark.asyncio
+async def test_run_agent_loop_success_iteration_not_logged_at_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    session = _make_session()
+    session.call_tool = AsyncMock(
+        return_value=_make_tool_call_result('{"status":"success","output":""}')
+    )
+    tc = {"function": {"name": "execute_bpy", "arguments": {"code": "pass"}}}
+    ollama = MagicMock()
+    ollama.post = AsyncMock(
+        side_effect=[
+            _make_ollama_response(tool_calls=[tc]),
+            _make_ollama_response(content="done", tool_calls=[]),
+        ]
+    )
+    mock_sse, mock_cs = _make_mcp_patches(session)
+    with (
+        patch("app.agent.loop.sse_client", mock_sse),
+        patch("app.agent.loop.ClientSession", mock_cs),
+    ):
+        with caplog.at_level(logging.WARNING, logger="app.agent.loop"):
+            await run_agent_loop(
+                AgentRunRequest(steps=["1. good code"]),
+                ollama,
+                _make_settings(),
+            )
+    assert not any(r.levelno == logging.WARNING for r in caplog.records)

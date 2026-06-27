@@ -172,3 +172,7 @@ stopping. Controlled by `MAX_AGENT_ITERATIONS` (default 10) with a per-request o
 `max_iterations` field on `AgentRunRequest`. Reaching the cap returns a partial result with
 `iteration_limit_reached: true`, not a server error. The cap is checked at the top of every
 iteration as required by `.claude/rules/agent.md`.
+
+**tool error surfacing** — the practice of forwarding a failed MCP tool response to the model context unchanged, rather than summarising or replacing it. In bpy-assistant this means the full JSON body (including the raw stderr and Python traceback captured by the Blender subprocess) is the content of the next `"role: tool"` context message. Surfacing verbatim errors is what enables the model to read the exact failure and emit a corrected script rather than guessing.
+
+**traceback propagation** — the path a Python exception takes from inside the headless Blender subprocess back to the model context: the inner script (`_bpy_execute_inner.py`) captures stdout and stderr via `io.StringIO`, includes the traceback in the `"output"` field of the result JSON, `execute_bpy` returns that JSON as its tool response, and the agent loop prepends `"[TOOL ERROR]\n"` and appends the full JSON to the message history. The model receives the exact traceback text on its next call to Ollama `/api/chat`.

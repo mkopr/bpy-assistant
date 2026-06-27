@@ -55,6 +55,26 @@ def _build_initial_messages(steps: list[str]) -> list[dict[str, Any]]:
     ]
 
 
+def _extract_tool_status(tool_name: str, result_text: str) -> str:
+    """Return 'error' when the tool response signals failure, else 'ok' or 'success'."""
+    try:
+        parsed = json.loads(result_text)
+        if tool_name == "execute_bpy":
+            return str(parsed.get("status", "ok"))
+        if "error" in parsed:
+            return "error"
+    except (json.JSONDecodeError, AttributeError):
+        pass
+    return "ok"
+
+
+def _format_tool_content(status: str, result_text: str) -> str:
+    """Prefix error results with [TOOL ERROR] so the model distinguishes failures."""
+    if status == "error":
+        return f"[TOOL ERROR]\n{result_text}"
+    return result_text
+
+
 async def run_agent_loop(
     request: AgentRunRequest,
     ollama: httpx.AsyncClient,
@@ -113,28 +133,36 @@ async def run_agent_loop(
                         json.loads(raw_args) if isinstance(raw_args, str) else raw_args
                     )
 
-                    call_result = await session.call_tool(tool_name, arguments=args)
-                    result_text: str = (
-                        getattr(call_result.content[0], "text", "")
-                        if call_result.content
-                        else ""
-                    )
+                    try:
+                        call_result = await session.call_tool(tool_name, arguments=args)
+                        result_text: str = (
+                            getattr(call_result.content[0], "text", "")
+                            if call_result.content
+                            else ""
+                        )
+                        status = _extract_tool_status(tool_name, result_text)
+                    except Exception as exc:
+                        result_text = f"MCP transport error calling {tool_name}: {exc}"
+                        status = "error"
 
-                    status = "ok"
-                    if tool_name == "execute_bpy":
-                        try:
-                            parsed = json.loads(result_text)
-                            status = parsed.get("status", "ok")
-                        except (json.JSONDecodeError, AttributeError):
-                            status = "ok"
-
-                    logger.info(
-                        "agent iteration=%d tool=%s arguments=%r status=%s",
-                        i,
-                        tool_name,
-                        args,
-                        status,
-                    )
+                    if status == "error":
+                        logger.warning(
+                            "agent iteration=%d tool=%s arguments=%r"
+                            " status=%s detail=%r",
+                            i,
+                            tool_name,
+                            args,
+                            status,
+                            result_text[:200],
+                        )
+                    else:
+                        logger.info(
+                            "agent iteration=%d tool=%s arguments=%r status=%s",
+                            i,
+                            tool_name,
+                            args,
+                            status,
+                        )
 
                     iteration_logs.append(
                         IterationLog(
@@ -153,7 +181,11 @@ async def run_agent_loop(
                         }
                     )
                     messages.append(
-                        {"role": "tool", "content": result_text, "name": tool_name}
+                        {
+                            "role": "tool",
+                            "content": _format_tool_content(status, result_text),
+                            "name": tool_name,
+                        }
                     )
 
                 return AgentRunResponse(

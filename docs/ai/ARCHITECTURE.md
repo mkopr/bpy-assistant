@@ -83,6 +83,18 @@ Every iteration is logged at INFO level with the pattern:
 observe-act trace readable in the server log without instrumenting individual tool
 implementations.
 
+#### Error surfacing contract
+
+Every tool failure is surfaced to the model verbatim and logged at WARNING level. The contract has three rules:
+
+**Raw response body, not a summary.** When a tool returns a failure — `execute_bpy` with status `"error"`, or any tool with an `"error"` key in its JSON response — the full JSON body is included unchanged in the model's next context turn. The loop never replaces the body with a shorter message or a generic "tool failed" string.
+
+**Distinguishable prefix.** Tool failure messages are prepended with `"[TOOL ERROR]\n"` before being appended to the model context (role `"tool"`). Tool success messages are appended without a prefix. The model uses this marker to decide whether to retry or conclude.
+
+**Mid-session transport exceptions.** If `session.call_tool()` itself raises (for example, because the MCP server crashed between iterations), the loop catches the exception, synthesises a `"[TOOL ERROR]\nMCP transport error calling <tool>: <exc>"` message, and appends it to the model context before the next iteration. This means no mid-session failure silently becomes a 503 — the model is always informed.
+
+Logging level: INFO for successful tool calls, WARNING for all error iterations (including synthesised transport errors). The `detail=` field in WARNING records contains the first 200 characters of the error text.
+
 Response shape: `{ "answer": str | null, "iterations": [{"iteration": int, "tool": str, "arguments": {...}, "status": str}], "iteration_limit_reached": bool, "total_iterations": int }`.
 
 ### Volume persistence
