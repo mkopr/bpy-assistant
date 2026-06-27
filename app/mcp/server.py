@@ -7,7 +7,7 @@ from typing import Any
 from mcp.server.fastmcp import Context, FastMCP
 
 from app.core.config import get_settings
-from app.mcp.blender import run_in_blender, run_introspect_api
+from app.mcp.blender import run_get_scene_state, run_in_blender, run_introspect_api
 from app.mcp.session import get_or_create
 
 logger = logging.getLogger(__name__)
@@ -71,13 +71,37 @@ async def introspect_api(symbol: str = "") -> str:
 
 
 @mcp.tool()
-async def get_scene_state() -> str:
+async def get_scene_state(ctx: Context[Any, Any]) -> str:
     """Return a compact summary of the current Blender scene.
 
-    Includes object names, types, and material slot counts; reflects the most
-    recent state produced by execute_bpy within the current session.
+    Lists every object in the session's scene with its name, type
+    (MESH, CAMERA, LIGHT, etc.), and the names of materials assigned to
+    each material slot (null for empty slots). Returns {"objects": []} when
+    the scene is empty. Reflects the scene state as of the most recent
+    execute_bpy call in this session — objects created or deleted by earlier
+    calls are visible here. Different sessions are fully isolated.
+
+    Returns a JSON string: {"objects": [{"name": "...", "type": "...",
+    "materials": [...]}]}. On error returns {"objects": [], "error": "..."}.
     """
-    raise NotImplementedError("implemented in US-32")
+    session_id: str = getattr(ctx, "client_id", None) or str(
+        id(getattr(ctx, "request_context", ctx))
+    )
+    session = get_or_create(session_id)
+    settings = get_settings()
+
+    result = await run_get_scene_state(
+        blend_path=session.blend_path,
+        settings=settings,
+    )
+
+    logger.info(
+        "get_scene_state session=%s result_len=%d",
+        session_id[:8],
+        len(result),
+    )
+
+    return result
 
 
 def main() -> None:

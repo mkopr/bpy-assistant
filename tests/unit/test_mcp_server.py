@@ -39,9 +39,15 @@ def test_introspect_api_symbol_has_empty_default() -> None:
     assert sig.parameters["symbol"].default == ""
 
 
-def test_get_scene_state_has_no_parameters() -> None:
+def test_get_scene_state_accepts_ctx() -> None:
+    from mcp.server.fastmcp import Context
+
     sig = inspect.signature(get_scene_state)
-    assert len(sig.parameters) == 0
+    assert "ctx" in sig.parameters
+    hint = typing.get_type_hints(get_scene_state).get("ctx")
+    assert hint is not None
+    origin = typing.get_origin(hint) or hint
+    assert origin is Context or issubclass(origin, Context)
 
 
 @pytest.mark.asyncio
@@ -56,7 +62,9 @@ async def test_execute_bpy_returns_success_json() -> None:
         patch(
             "app.mcp.server.run_in_blender",
             new=AsyncMock(
-                return_value=ExecutionResult(success=True, output=f"Blender {BLENDER_VERSION}.2")
+                return_value=ExecutionResult(
+                    success=True, output=f"Blender {BLENDER_VERSION}.2"
+                )
             ),
         ),
         patch("app.mcp.server.get_or_create", return_value=mock_session),
@@ -141,7 +149,12 @@ async def test_execute_bpy_falls_back_when_client_id_missing() -> None:
 @pytest.mark.asyncio
 async def test_introspect_api_calls_run_introspect_api() -> None:
     expected_return = json.dumps(
-        {"found": True, "symbol": "bpy", "version": BLENDER_VERSION, "namespaces": ["bpy.data"]}
+        {
+            "found": True,
+            "symbol": "bpy",
+            "version": BLENDER_VERSION,
+            "namespaces": ["bpy.data"],
+        }
     )
     mock_settings = MagicMock()
     with (
@@ -186,9 +199,117 @@ def test_introspect_api_description_mentions_blender_version() -> None:
 
 
 @pytest.mark.asyncio
-async def test_get_scene_state_is_stub() -> None:
-    with pytest.raises(NotImplementedError):
-        await get_scene_state()
+async def test_get_scene_state_returns_json_with_objects_key() -> None:
+    mock_ctx = MagicMock()
+    mock_ctx.client_id = "test-session-id"
+
+    mock_session = MagicMock()
+    mock_session.blend_path = Path("/tmp/fake/session.blend")
+
+    expected_json = json.dumps(
+        {"objects": [{"name": "Cube", "type": "MESH", "materials": []}]}
+    )
+
+    with (
+        patch(
+            "app.mcp.server.run_get_scene_state",
+            new=AsyncMock(return_value=expected_json),
+        ),
+        patch("app.mcp.server.get_or_create", return_value=mock_session),
+    ):
+        result = await get_scene_state(ctx=mock_ctx)
+
+    parsed = json.loads(result)
+    assert "objects" in parsed
+    assert parsed["objects"][0]["name"] == "Cube"
+    assert parsed["objects"][0]["type"] == "MESH"
+
+
+@pytest.mark.asyncio
+async def test_get_scene_state_empty_scene_returns_empty_list() -> None:
+    mock_ctx = MagicMock()
+    mock_ctx.client_id = "empty-session"
+
+    mock_session = MagicMock()
+    mock_session.blend_path = Path("/tmp/fake/session.blend")
+
+    with (
+        patch(
+            "app.mcp.server.run_get_scene_state",
+            new=AsyncMock(return_value=json.dumps({"objects": []})),
+        ),
+        patch("app.mcp.server.get_or_create", return_value=mock_session),
+    ):
+        result = await get_scene_state(ctx=mock_ctx)
+
+    parsed = json.loads(result)
+    assert parsed["objects"] == []
+
+
+@pytest.mark.asyncio
+async def test_get_scene_state_uses_session_blend_path() -> None:
+    mock_ctx = MagicMock()
+    mock_ctx.client_id = "blend-path-check"
+
+    expected_blend = Path("/tmp/test-blend/session.blend")
+    mock_session = MagicMock()
+    mock_session.blend_path = expected_blend
+
+    mock_run = AsyncMock(return_value=json.dumps({"objects": []}))
+
+    with (
+        patch("app.mcp.server.run_get_scene_state", new=mock_run),
+        patch("app.mcp.server.get_or_create", return_value=mock_session),
+    ):
+        await get_scene_state(ctx=mock_ctx)
+
+    mock_run.assert_called_once()
+    assert mock_run.call_args[1]["blend_path"] == expected_blend
+
+
+@pytest.mark.asyncio
+async def test_get_scene_state_uses_session_id_from_ctx() -> None:
+    mock_ctx = MagicMock()
+    mock_ctx.client_id = "scene-session-xyz"
+
+    mock_session = MagicMock()
+    mock_session.blend_path = Path("/tmp/fake/session.blend")
+    mock_get_or_create = MagicMock(return_value=mock_session)
+
+    with (
+        patch(
+            "app.mcp.server.run_get_scene_state",
+            new=AsyncMock(return_value=json.dumps({"objects": []})),
+        ),
+        patch("app.mcp.server.get_or_create", mock_get_or_create),
+    ):
+        await get_scene_state(ctx=mock_ctx)
+
+    mock_get_or_create.assert_called_once_with("scene-session-xyz")
+
+
+@pytest.mark.asyncio
+async def test_get_scene_state_surfaces_error_from_blender() -> None:
+    mock_ctx = MagicMock()
+    mock_ctx.client_id = "error-session"
+
+    mock_session = MagicMock()
+    mock_session.blend_path = Path("/tmp/fake/session.blend")
+
+    error_json = json.dumps({"objects": [], "error": "Blender binary not found."})
+
+    with (
+        patch(
+            "app.mcp.server.run_get_scene_state",
+            new=AsyncMock(return_value=error_json),
+        ),
+        patch("app.mcp.server.get_or_create", return_value=mock_session),
+    ):
+        result = await get_scene_state(ctx=mock_ctx)
+
+    parsed = json.loads(result)
+    assert parsed["objects"] == []
+    assert "error" in parsed
 
 
 def test_execute_bpy_has_nonempty_description() -> None:

@@ -77,6 +77,18 @@ loads this file at the start of each call and saves it back after execution. The
 derived from the MCP `Context` object (`ctx.client_id`) and defaults to a process-unique ID if
 unavailable.
 
+**scene state** — the set of objects, cameras, lights, and materials present in the session's
+Blender scene at a point in time. Queried by the `get_scene_state` MCP tool, which runs a
+short-lived headless Blender subprocess against the session's `session.blend` file. The scene
+state changes whenever `execute_bpy` adds, removes, or renames objects. Represented as a compact
+JSON object: `{"objects": [{"name": "...", "type": "...", "materials": [...]}]}`.
+
+**material slot** — a placeholder on a Blender object that can hold a reference to a material.
+An object can have zero or more slots. A slot may be empty (material is null) or occupied
+(material has a name). The `get_scene_state` tool reports each object's slot names as a list;
+null entries indicate empty slots. Material slots are distinct from the material itself — the
+same material can occupy slots on multiple objects.
+
 **introspection merge** — the ingestion step that queries the pinned Blender instance's `bpy`
 module to augment chunk metadata with verified symbol signatures and availability flags.
 Ensures indexed metadata reflects the actual API at that version.

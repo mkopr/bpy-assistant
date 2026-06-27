@@ -47,9 +47,9 @@ It exposes a tool manifest with three tools:
 
   **When to prefer `introspect_api` over the RAG endpoint:** use `introspect_api` when you need the exact signature or property list for the installed Blender version, since the Qdrant index reflects documentation that may lag the live API. Use `POST /api/v1/ask` for prose explanations and usage examples.
 
-- **get_scene_state** — return a compact summary of the current Blender scene (stub, implemented in US-32).
+- **get_scene_state** — return a compact JSON summary of the current session's Blender scene. Accepts the MCP Context (session ID extracted via ctx.client_id). Loads the session's session.blend file via a short-lived headless Blender subprocess (60 s timeout) using scripts/_bpy_get_scene_state_inner.py as the inner script. The inner script iterates bpy.data.objects and collects, for each object, its name (str), type (str — one of MESH, CAMERA, LIGHT, ARMATURE, EMPTY, CURVE, etc.), and material slot names (list of str or null for empty slots). Returns a JSON string {"objects": [{name, type, materials}]}. When the scene is empty, returns {"objects": []}. On error returns {"objects": [], "error": "..."}. The result reflects the Blender state after the most recent execute_bpy call in this session — different sessions are fully isolated. The session.blend file is passed as the positional Blender argument before --background; if it does not exist yet (no execute_bpy calls in this session) Blender starts with the default scene (Cube, Camera, Light). Output is trimmed to MCP_OUTPUT_LIMIT characters.
 
-In Phase 3, US-30 through US-32 fill in the real tool implementations; US-33 wires the FastAPI
+US-30 through US-32 (complete) filled in the real tool implementations; US-33 wires the FastAPI
 agent loop to connect to this server as an MCP client. The server holds no persistent state:
 killing and restarting it leaves no leftover connections or socket files. A fresh MCP client can
 connect immediately after restart.
