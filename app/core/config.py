@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     chunks_path: str = "chunks.json"
     mcp_host: str = "0.0.0.0"
     mcp_port: int = 3000
+    blender_bin: str = ""
+    mcp_output_limit: int = 2000
 
 
 @lru_cache

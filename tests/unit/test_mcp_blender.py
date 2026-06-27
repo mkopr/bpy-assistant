@@ -1,0 +1,171 @@
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from app.core.config import Settings
+from app.mcp.blender import (
+    ExecutionResult,
+    _resolve_blender,
+    _run_blender_sync,
+    run_in_blender,
+)
+
+
+def _make_settings(
+    blender_bin: str = "",
+    mcp_output_limit: int = 2000,
+) -> Settings:
+    s = MagicMock(spec=Settings)
+    s.blender_bin = blender_bin
+    s.mcp_output_limit = mcp_output_limit
+    return s  # type: ignore[return-value]
+
+
+def test_resolve_blender_uses_settings_blender_bin(tmp_path: Path) -> None:
+    dummy = tmp_path / "blender"
+    dummy.touch()
+    settings = _make_settings(blender_bin=str(dummy))
+    result = _resolve_blender(settings)
+    assert result == dummy
+
+
+def test_resolve_blender_uses_env_var(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dummy = tmp_path / "blender_env"
+    dummy.touch()
+    monkeypatch.setenv("BLENDER_BIN", str(dummy))
+    settings = _make_settings(blender_bin="")
+    result = _resolve_blender(settings)
+    assert result == dummy
+
+
+def test_resolve_blender_falls_back_to_which(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("BLENDER_BIN", raising=False)
+    with (
+        patch("app.mcp.blender.shutil.which", return_value="/usr/bin/blender"),
+        patch("app.mcp.blender.Path.exists", return_value=True),
+    ):
+        settings = _make_settings(blender_bin="")
+        result = _resolve_blender(settings)
+    assert result == Path("/usr/bin/blender")
+
+
+def test_resolve_blender_returns_none_when_not_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("BLENDER_BIN", raising=False)
+    with (
+        patch("app.mcp.blender.shutil.which", return_value=None),
+        patch.object(Path, "exists", return_value=False),
+    ):
+        settings = _make_settings(blender_bin="")
+        result = _resolve_blender(settings)
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_run_in_blender_returns_error_when_no_blender(tmp_path: Path) -> None:
+    settings = _make_settings()
+    with patch("app.mcp.blender._resolve_blender", return_value=None):
+        result = await run_in_blender(
+            code="print(1)",
+            blend_path=tmp_path / "session.blend",
+            settings=settings,
+        )
+    assert result.success is False
+    assert "not found" in result.output.lower()
+
+
+@pytest.mark.asyncio
+async def test_run_in_blender_parses_success_result(tmp_path: Path) -> None:
+    settings = _make_settings()
+    fake_result = ExecutionResult(success=True, output="3.6.0")
+    blender_path = tmp_path / "blender"
+    blender_path.touch()
+
+    with (
+        patch("app.mcp.blender._resolve_blender", return_value=blender_path),
+        patch("app.mcp.blender.asyncio.to_thread", return_value=fake_result),
+    ):
+        result = await run_in_blender(
+            code="import bpy; print(bpy.app.version_string)",
+            blend_path=tmp_path / "session.blend",
+            settings=settings,
+        )
+    assert result.success is True
+    assert result.output == "3.6.0"
+
+
+@pytest.mark.asyncio
+async def test_run_in_blender_parses_error_result(tmp_path: Path) -> None:
+    settings = _make_settings()
+    fake_result = ExecutionResult(
+        success=False, output="Traceback (most recent call last)..."
+    )
+    blender_path = tmp_path / "blender"
+    blender_path.touch()
+
+    with (
+        patch("app.mcp.blender._resolve_blender", return_value=blender_path),
+        patch("app.mcp.blender.asyncio.to_thread", return_value=fake_result),
+    ):
+        result = await run_in_blender(
+            code="raise RuntimeError('boom')",
+            blend_path=tmp_path / "session.blend",
+            settings=settings,
+        )
+    assert result.success is False
+    assert "Traceback" in result.output
+
+
+def test_output_trimmed_to_limit(tmp_path: Path) -> None:
+    settings = _make_settings(mcp_output_limit=100)
+    blender_path = tmp_path / "blender"
+    blender_path.touch()
+
+    long_output = "x" * 5000
+
+    def fake_run(cmd: list[str], **kwargs: object) -> MagicMock:
+        result_path = Path(cmd[-1])
+        result_path.write_text(
+            '{"status": "success", "output": "' + long_output + '"}',
+            encoding="utf-8",
+        )
+        m = MagicMock()
+        m.returncode = 0
+        return m
+
+    with patch("app.mcp.blender.subprocess.run", side_effect=fake_run):
+        result = _run_blender_sync(
+            code="print('hi')",
+            blend_path=tmp_path / "session.blend",
+            settings=settings,
+            blender=blender_path,
+        )
+
+    assert len(result.output) <= 100
+
+
+def test_timeout_returns_error_result(tmp_path: Path) -> None:
+    settings = _make_settings()
+    blender_path = tmp_path / "blender"
+    blender_path.touch()
+
+    with patch(
+        "app.mcp.blender.subprocess.run",
+        side_effect=subprocess.TimeoutExpired("blender", 120),
+    ):
+        result = _run_blender_sync(
+            code="import time; time.sleep(9999)",
+            blend_path=tmp_path / "session.blend",
+            settings=settings,
+            blender=blender_path,
+        )
+
+    assert result.success is False
+    assert "timed out" in result.output.lower()

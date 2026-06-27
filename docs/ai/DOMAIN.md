@@ -66,6 +66,17 @@ retrieval and generation quality repeatedly without manual review on every run.
 Model-generated bpy runs inside this isolated subprocess; the host file system and real
 `.blend` files are not accessible to the script.
 
+**sandboxed execution** — the practice of running model-generated Python code only inside a
+throwaway headless Blender subprocess with no access to the host file system or any real `.blend`
+files. The subprocess is created fresh for each `execute_bpy` call; a non-zero exit or missing
+result JSON causes a clean error return rather than an exception in the MCP server.
+
+**session context** — the persistent Blender scene state shared across `execute_bpy` calls within
+the same MCP SSE connection. Each connection gets a temp directory with `session.blend`; Blender
+loads this file at the start of each call and saves it back after execution. The `session_id` is
+derived from the MCP `Context` object (`ctx.client_id`) and defaults to a process-unique ID if
+unavailable.
+
 **introspection merge** — the ingestion step that queries the pinned Blender instance's `bpy`
 module to augment chunk metadata with verified symbol signatures and availability flags.
 Ensures indexed metadata reflects the actual API at that version.
@@ -80,8 +91,10 @@ enqueued in Redis by the API and processed asynchronously by the arq worker. The
 receives a confirmation immediately; processing happens after the API response returns.
 
 **bpy.ops context trap** — `bpy.ops` operators require a UI context (window, area, region) and
-raise `RuntimeError` when called headless. Prefer `bpy.data` API calls, which work without a
-UI context. A common failure mode when generating bpy scripts for headless execution.
+raise `RuntimeError` when called headless. File I/O operators such as `bpy.ops.wm.save_as_mainfile`
+and `bpy.ops.wm.open_mainfile` are exceptions: they work headless. All other `bpy.ops` usage in
+scripts passed to `execute_bpy` will fail. Prefer `bpy.data` API calls (`bpy.data.meshes.new`,
+`bpy.data.objects.new`, etc.) for headless scripting.
 
 **job queue** — the Redis-backed list of pending and in-progress ingestion jobs managed by the
 arq library. The API writes to the queue; the worker reads from it. Redis persistence ensures

@@ -10,7 +10,7 @@
 | Ollama                   | 11434            | `ollama/ollama:latest`      | `GET /api/version`      | Yes (named volume)  |
 | arq worker               | n/a (standalone) | `make worker`               | startup log line        | No                  |
 | MCP server               | 3000 (SSE)       | `make mcp-server`           | startup log line        | No                  |
-| Headless Blender sandbox | n/a (subprocess) | —                           | —                       | No                  |
+| Headless Blender sandbox | n/a (subprocess) | `blender --background`      | BPY_EXEC_OK stdout line | No                  |
 
 ### arq background worker
 
@@ -36,7 +36,7 @@ serving SSE connections.
 
 It exposes a tool manifest with three tools:
 
-- **execute_bpy** — run Python code in a sandboxed headless Blender session.
+- **execute_bpy** — runs a Python code string in a headless Blender subprocess (`blender --background`). Each MCP SSE connection is a session; the session owns a temp directory containing `session.blend`. Before executing the code, Blender loads `session.blend` (if it exists); after execution it saves the updated scene back to `session.blend`. This makes objects created by an earlier call visible to later calls in the same session. Different sessions have separate temp directories and cannot observe each other's scenes. The tool captures stdout and stderr from the user code (via `io.StringIO` redirect inside the inner script) and returns them as a JSON string with `"status"` (`"success"` or `"error"`) and `"output"` (trimmed to `MCP_OUTPUT_LIMIT` characters). Headless Blender does not support `bpy.ops` operators that require a UI context; the tool description warns callers to prefer `bpy.data`.
 - **introspect_api** — return the live bpy attribute surface for a given symbol path.
 - **get_scene_state** — return a compact summary of the current Blender scene.
 

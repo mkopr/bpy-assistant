@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import inspect
+import json
 import typing
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.mcp.blender import ExecutionResult
 from app.mcp.server import execute_bpy, get_scene_state, introspect_api
 
 
@@ -14,6 +18,18 @@ def test_execute_bpy_requires_code_parameter() -> None:
     assert "code" in sig.parameters
     assert hints["code"] is str
     assert sig.parameters["code"].default is inspect.Parameter.empty
+
+
+def test_execute_bpy_signature_accepts_ctx() -> None:
+    from mcp.server.fastmcp import Context
+
+    sig = inspect.signature(execute_bpy)
+    assert "ctx" in sig.parameters
+    hint = typing.get_type_hints(execute_bpy).get("ctx")
+    assert hint is not None
+    # Accept both bare Context and parameterised Context[Any, Any, ...]
+    origin = typing.get_origin(hint) or hint
+    assert origin is Context or issubclass(origin, Context)
 
 
 def test_introspect_api_symbol_has_empty_default() -> None:
@@ -28,9 +44,97 @@ def test_get_scene_state_has_no_parameters() -> None:
 
 
 @pytest.mark.asyncio
-async def test_execute_bpy_is_stub() -> None:
-    with pytest.raises(NotImplementedError):
-        await execute_bpy(code="import bpy")
+async def test_execute_bpy_returns_success_json() -> None:
+    mock_ctx = MagicMock()
+    mock_ctx.client_id = "test-session-id"
+
+    mock_session = MagicMock()
+    mock_session.blend_path = Path("/tmp/fake/session.blend")
+
+    with (
+        patch(
+            "app.mcp.server.run_in_blender",
+            new=AsyncMock(
+                return_value=ExecutionResult(success=True, output="Blender 4.3.2")
+            ),
+        ),
+        patch("app.mcp.server.get_or_create", return_value=mock_session),
+    ):
+        result = await execute_bpy(code="print('hi')", ctx=mock_ctx)
+
+    parsed = json.loads(result)
+    assert parsed["status"] == "success"
+    assert parsed["output"] == "Blender 4.3.2"
+
+
+@pytest.mark.asyncio
+async def test_execute_bpy_returns_error_json() -> None:
+    mock_ctx = MagicMock()
+    mock_ctx.client_id = "test-session-id"
+
+    mock_session = MagicMock()
+    mock_session.blend_path = Path("/tmp/fake/session.blend")
+
+    with (
+        patch(
+            "app.mcp.server.run_in_blender",
+            new=AsyncMock(
+                return_value=ExecutionResult(
+                    success=False, output="Traceback (most recent call last):\n  ..."
+                )
+            ),
+        ),
+        patch("app.mcp.server.get_or_create", return_value=mock_session),
+    ):
+        result = await execute_bpy(code="raise RuntimeError('boom')", ctx=mock_ctx)
+
+    parsed = json.loads(result)
+    assert parsed["status"] == "error"
+    assert "Traceback" in parsed["output"]
+
+
+@pytest.mark.asyncio
+async def test_execute_bpy_uses_session_id_from_ctx() -> None:
+    mock_ctx = MagicMock()
+    mock_ctx.client_id = "unique-id-xyz"
+
+    mock_session = MagicMock()
+    mock_session.blend_path = Path("/tmp/fake/session.blend")
+    mock_get_or_create = MagicMock(return_value=mock_session)
+
+    with (
+        patch(
+            "app.mcp.server.run_in_blender",
+            new=AsyncMock(return_value=ExecutionResult(success=True, output="")),
+        ),
+        patch("app.mcp.server.get_or_create", mock_get_or_create),
+    ):
+        await execute_bpy(code="pass", ctx=mock_ctx)
+
+    mock_get_or_create.assert_called_once_with("unique-id-xyz")
+
+
+@pytest.mark.asyncio
+async def test_execute_bpy_falls_back_when_client_id_missing() -> None:
+    mock_ctx = MagicMock(spec=[])
+
+    mock_session = MagicMock()
+    mock_session.blend_path = Path("/tmp/fake/session.blend")
+    mock_get_or_create = MagicMock(return_value=mock_session)
+
+    with (
+        patch(
+            "app.mcp.server.run_in_blender",
+            new=AsyncMock(return_value=ExecutionResult(success=True, output="")),
+        ),
+        patch("app.mcp.server.get_or_create", mock_get_or_create),
+    ):
+        await execute_bpy(code="pass", ctx=mock_ctx)
+
+    mock_get_or_create.assert_called_once()
+    called_id = mock_get_or_create.call_args[0][0]
+    assert isinstance(called_id, str)
+    assert len(called_id) > 0
 
 
 @pytest.mark.asyncio

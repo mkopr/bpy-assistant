@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import json
 import logging
+from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
 
 from app.core.config import get_settings
+from app.mcp.blender import run_in_blender
+from app.mcp.session import get_or_create
 
 logger = logging.getLogger(__name__)
 
@@ -12,12 +16,42 @@ mcp: FastMCP = FastMCP("bpy-assistant")
 
 
 @mcp.tool()
-async def execute_bpy(code: str) -> str:
+async def execute_bpy(code: str, ctx: Context[Any, Any]) -> str:
     """Execute Python code in a sandboxed headless Blender session.
 
-    Prefer bpy.data over bpy.ops — operators require a UI context and fail headless.
+    IMPORTANT: Prefer bpy.data over bpy.ops. The bpy.ops operators require a
+    UI context (window, area, region) and raise RuntimeError when called headless.
+    Use bpy.data.meshes.new(), bpy.data.objects.new(), etc. instead.
+
+    Calls within the same session share a persistent Blender scene: objects
+    created in an earlier call are visible to later calls. Different sessions
+    are fully isolated — one session cannot observe another's scene.
+
+    Returns a JSON string with keys "status" ("success" or "error") and
+    "output" (captured stdout, stderr, and traceback if any).
     """
-    raise NotImplementedError("implemented in US-30")
+    session_id: str = getattr(ctx, "client_id", None) or str(
+        id(getattr(ctx, "request_context", ctx))
+    )
+    session = get_or_create(session_id)
+    settings = get_settings()
+
+    result = await run_in_blender(
+        code=code,
+        blend_path=session.blend_path,
+        settings=settings,
+    )
+
+    logger.info(
+        "execute_bpy session=%s status=%s output_len=%d",
+        session_id[:8],
+        "success" if result.success else "error",
+        len(result.output),
+    )
+
+    return json.dumps(
+        {"status": "success" if result.success else "error", "output": result.output}
+    )
 
 
 @mcp.tool()
