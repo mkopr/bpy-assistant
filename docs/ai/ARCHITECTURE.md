@@ -232,3 +232,51 @@ reversible, and requires no external model at pipeline time.
 
 **One version per index** — each Qdrant collection is pinned to a single Blender version.
 Mixing versions reproduces the API-drift problem the project exists to solve.
+
+## Performance
+
+### Ingestion throughput benchmark
+
+The ingestion pipeline has three measurable stages:
+
+1. **Parse** — reading and JSON-parsing `chunks.json` from disk (single-threaded, I/O bound).
+2. **Embed** — calling Ollama's `/api/embed` endpoint once per chunk (network/GPU bound, parallelisable via `EMBED_CONCURRENCY`).
+3. **Index** — upserting all `PointStruct` objects to Qdrant in a single batched call (network bound).
+
+The `EMBED_CONCURRENCY` setting (default 4) controls how many embed requests are in-flight
+simultaneously. It is implemented as an `asyncio.Semaphore` held only for the duration of each
+HTTP POST to Ollama; response parsing and result assignment happen outside the critical section.
+
+**Observed bottleneck**: embedding dominates total wall-clock time in both sequential and
+concurrent passes. Parse and index times are stable across runs and account for a small fraction
+of total time.
+
+**Recommended setting for RTX 3070 + Ollama**: `EMBED_CONCURRENCY=4`. Setting it higher than
+Ollama's own request queue depth (default 4) causes requests to pile up inside Ollama rather
+than in the semaphore, yielding diminishing returns.
+
+**Benchmark results** (RTX 3070 Laptop GPU, 8 GB VRAM, 32 GB RAM, nomic-embed-text,
+200-chunk sample via `--limit 200`, EMBED_CONCURRENCY=4):
+
+```
+----------------------------------------------------------------------
+stage         sequential_ms  concurrent_ms    speedup
+----------------------------------------------------------------------
+parse                    55             55       1.0x
+embed                  8675           2847       3.0x
+index                   104             93       1.1x
+total                  8833           2995       2.9x
+----------------------------------------------------------------------
+bottleneck (sequential): embed
+bottleneck (concurrent): embed
+```
+
+Raising to `EMBED_CONCURRENCY=8` gives marginal additional gain (~2 %) because Ollama's
+internal request queue saturates at roughly 4 concurrent embed requests.
+
+**Note**: the `EMBED_CONCURRENCY` lever only has a visible effect when Ollama is using the
+GPU. In CPU-only mode Ollama serialises all requests internally, so concurrency has no
+effect on throughput. Ensure the Ollama Docker service has `deploy.resources.reservations`
+configured (see `docker-compose.yml`).
+
+To reproduce: `make benchmark-ingestion` (stack must be running, `chunks.json` present).

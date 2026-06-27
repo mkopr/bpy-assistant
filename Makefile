@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs logs-tail worker test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect index eval-rerank benchmark-retrieval lint format typecheck ci clean
+.PHONY: help install up down logs logs-tail worker test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect index eval-rerank benchmark-retrieval benchmark-ingestion lint format typecheck ci clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -92,6 +92,9 @@ eval-rerank: ## Compare pre- and post-rerank top-5 for 5 fixed queries (stack mu
 
 benchmark-retrieval: ## Compare sequential vs concurrent retrieval latency (stack + index required)
 	QDRANT_URL=http://localhost:6333 OLLAMA_BASE_URL=http://localhost:11434 PYTHONPATH=. uv run python scripts/benchmark_retrieval.py
+
+benchmark-ingestion: ## Run ingestion throughput benchmark (sequential vs concurrent; stack must be running and chunks.json present)
+	OLLAMA_BASE_URL=http://localhost:11434 QDRANT_URL=http://localhost:6333 EMBED_CONCURRENCY=4 PYTHONPATH=. uv run python scripts/benchmark_ingestion.py --limit 200
 
 lint: ## Check code style and imports — read-only gate (run format first to auto-fix)
 	uv run ruff check .

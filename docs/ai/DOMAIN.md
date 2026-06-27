@@ -88,6 +88,10 @@ line followed by a `data: JSON` line followed by a blank line. Content-Type is `
 In this project SSE is used on `POST /api/v1/ask` to stream generation tokens to the client as
 they arrive from Ollama.
 
+**throughput** — the number of chunks the ingestion pipeline can process per second end-to-end,
+including embedding and Qdrant upsert. Bounded primarily by Ollama's embedding throughput at
+a given `EMBED_CONCURRENCY`. Measured by `make benchmark-ingestion`.
+
 **time-to-first-token** — the elapsed wall-clock time from the moment the client sends the `POST
 /api/v1/ask` request until it receives the first `event: token` event. For this project the
 dominant components are hybrid retrieval latency (concurrent dense + sparse via asyncio.gather,
@@ -95,3 +99,7 @@ typically 45 ms on a local stack) plus Ollama's prefill latency (time to process
 prompt before generating the first output token, proportional to prompt token count).
 Streaming generation makes this metric observable; in the non-streaming path it was hidden
 inside total response latency.
+
+**wall-clock time** — the elapsed real time from the start to the finish of a pipeline stage or
+operation, as measured by `time.perf_counter()`. Used in benchmark scripts to identify
+bottlenecks. Distinct from CPU time, which excludes waiting for I/O or other processes.
