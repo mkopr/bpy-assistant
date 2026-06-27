@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs logs-tail worker test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect index eval-rerank benchmark-retrieval benchmark-ingestion lint format typecheck ci clean
+.PHONY: help install up down logs logs-tail worker mcp-server test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect index eval-rerank benchmark-retrieval benchmark-ingestion lint format typecheck ci clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -39,6 +39,9 @@ down: ## Stop and remove containers (volumes are preserved)
 
 worker: ## Start the arq background ingestion worker (Redis must be running)
 	REDIS_URL=redis://localhost:6379 uv run arq app.worker.settings.WorkerSettings
+
+mcp-server: ## Start the MCP server (SSE transport; reads MCP_HOST and MCP_PORT from .env)
+	uv run python -m app.mcp.server
 
 logs: ## Tail logs from all services (Ctrl-C to stop)
 	docker compose logs -f

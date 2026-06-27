@@ -9,7 +9,7 @@
 | Redis                    | 6379             | `redis:7.4-alpine`          | `redis-cli ping`        | Yes (named volume)  |
 | Ollama                   | 11434            | `ollama/ollama:latest`      | `GET /api/version`      | Yes (named volume)  |
 | arq worker               | n/a (standalone) | `make worker`               | startup log line        | No                  |
-| MCP server               | stdio/SSE        | —                           | —                       | No                  |
+| MCP server               | 3000 (SSE)       | `make mcp-server`           | startup log line        | No                  |
 | Headless Blender sandbox | n/a (subprocess) | —                           | —                       | No                  |
 
 ### arq background worker
@@ -26,6 +26,24 @@ never creates duplicates.
 
 Worker startup logs confirm Redis connectivity with the message
 `worker connected to Redis and ready to receive jobs` before entering the poll loop.
+
+### MCP server
+
+The MCP server is a standalone Python process started with `make mcp-server` that runs independently
+of the FastAPI API. It uses the official MCP Python SDK (FastMCP, SSE transport) and binds to
+`MCP_HOST:MCP_PORT` (default `0.0.0.0:3000`). On startup it logs the ready message and then blocks
+serving SSE connections.
+
+It exposes a tool manifest with three tools:
+
+- **execute_bpy** — run Python code in a sandboxed headless Blender session.
+- **introspect_api** — return the live bpy attribute surface for a given symbol path.
+- **get_scene_state** — return a compact summary of the current Blender scene.
+
+In Phase 3, US-30 through US-32 fill in the real tool implementations; US-33 wires the FastAPI
+agent loop to connect to this server as an MCP client. The server holds no persistent state:
+killing and restarting it leaves no leftover connections or socket files. A fresh MCP client can
+connect immediately after restart.
 
 ### Volume persistence
 

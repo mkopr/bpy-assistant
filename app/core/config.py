@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -16,6 +18,8 @@ class Settings(BaseSettings):
     worker_concurrency: int = 1
     embed_concurrency: int = 4
     chunks_path: str = "chunks.json"
+    mcp_host: str = "0.0.0.0"
+    mcp_port: int = 3000
 
 
 @lru_cache

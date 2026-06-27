@@ -35,6 +35,19 @@ Keeps the model from hallucinating version-specific bpy API details.
 model. Transports: stdio (subprocess) and HTTP/SSE (network). This project's MCP server
 exposes `execute_bpy`, `introspect_api`, and `get_scene_state`.
 
+**MCP server** — the standalone Python process (`make mcp-server`) that exposes Blender tools to
+any MCP-compatible client via the SSE transport. It registers the tool manifest on startup and holds
+no persistent state between client connections. Separate from the FastAPI API process.
+
+**tool manifest** — the list of tools returned by the MCP server in response to a `list_tools` call.
+Each entry carries a name, a human-readable description (taken from the function docstring), and a
+JSON Schema parameter definition (derived from the function signature). Clients use the manifest to
+discover what operations the server supports before invoking any tool.
+
+**MCP Python SDK** — the official Anthropic SDK for building MCP servers and clients (PyPI package:
+`mcp`). This project uses `FastMCP` from `mcp.server.fastmcp`, a high-level wrapper that derives
+tool names, descriptions, and schemas from decorated Python functions automatically.
+
 **lifespan** — FastAPI's async context manager (`@asynccontextmanager`) for startup/shutdown
 logic. Resources opened in the `yield`'s before-clause are guaranteed to be closed in the
 after-clause even if a startup error occurs.
