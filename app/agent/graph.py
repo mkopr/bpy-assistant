@@ -23,6 +23,7 @@ from app.agent.loop import (
     _AGENT_SYSTEM_PROMPT,
     _extract_tool_status,
     _format_tool_content,
+    _try_parse_content_tool_call,
 )
 from app.agent.schemas import AgentRunRequest, AgentRunResponse, IterationLog
 from app.core.config import Settings
@@ -51,6 +52,24 @@ def build_write_run_fix_graph(model: ChatOllama, tools: list[BaseTool]) -> Any:
             len(state["messages"]),
         )
         response = await bound_model.ainvoke(state["messages"])
+        if not response.tool_calls and isinstance(response.content, str):
+            fallback = _try_parse_content_tool_call(response.content)
+            if fallback:
+                logger.debug(
+                    "node=model_call iteration=%d content-fallback tool_call detected",
+                    display_iteration,
+                )
+                response = AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": fallback["function"]["name"],
+                            "args": fallback["function"]["arguments"],
+                            "id": "content_fallback_0",
+                            "type": "tool_call",
+                        }
+                    ],
+                )
         return {"messages": [response]}
 
     async def tool_dispatch_node(state: GraphState) -> dict[str, Any]:

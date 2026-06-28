@@ -14,6 +14,7 @@ from app.agent.loop import (
     _extract_tool_status,
     _format_tool_content,
     _mcp_tools_to_ollama,
+    _try_parse_content_tool_call,
     run_agent_loop,
     run_generate_loop,
 )
@@ -381,6 +382,163 @@ async def test_run_agent_loop_non_execute_bpy_tool_has_ok_status() -> None:
         )
 
     assert result.iterations[0].status == "ok"
+
+
+# ── _try_parse_content_tool_call ─────────────────────────────────────────────
+
+
+def test_try_parse_content_tool_call_valid() -> None:
+    result = _try_parse_content_tool_call(
+        '{"name": "execute_bpy", "arguments": {"code": "pass"}}'
+    )
+    assert result is not None
+    assert result["function"]["name"] == "execute_bpy"
+    assert result["function"]["arguments"] == {"code": "pass"}
+
+
+def test_try_parse_content_tool_call_empty_string_returns_none() -> None:
+    assert _try_parse_content_tool_call("") is None
+
+
+def test_try_parse_content_tool_call_plain_text_returns_none() -> None:
+    assert _try_parse_content_tool_call("Here is my final answer.") is None
+
+
+def test_try_parse_content_tool_call_invalid_json_returns_none() -> None:
+    assert _try_parse_content_tool_call("{not json}") is None
+
+
+def test_try_parse_content_tool_call_missing_arguments_returns_none() -> None:
+    assert _try_parse_content_tool_call('{"name": "execute_bpy"}') is None
+
+
+def test_try_parse_content_tool_call_missing_name_returns_none() -> None:
+    assert _try_parse_content_tool_call('{"arguments": {"code": "pass"}}') is None
+
+
+def test_try_parse_content_tool_call_arguments_not_dict_returns_none() -> None:
+    assert (
+        _try_parse_content_tool_call('{"name": "execute_bpy", "arguments": "pass"}')
+        is None
+    )
+
+
+def test_try_parse_content_tool_call_markdown_wrapped() -> None:
+    content = '```json\n{"name": "execute_bpy", "arguments": {"code": "pass"}}\n```'
+    result = _try_parse_content_tool_call(content)
+    assert result is not None
+    assert result["function"]["name"] == "execute_bpy"
+    assert result["function"]["arguments"] == {"code": "pass"}
+
+
+def test_try_parse_content_tool_call_markdown_no_language_tag() -> None:
+    content = '```\n{"name": "execute_bpy", "arguments": {"code": "pass"}}\n```'
+    result = _try_parse_content_tool_call(content)
+    assert result is not None
+    assert result["function"]["name"] == "execute_bpy"
+
+
+def test_try_parse_content_tool_call_markdown_unclosed_returns_none() -> None:
+    assert _try_parse_content_tool_call("```json\n{not closed}") is None
+
+
+def test_try_parse_content_tool_call_arguments_as_json_string() -> None:
+    content = '{"name": "execute_bpy", "arguments": "{\\"code\\": \\"pass\\"}"}'
+    result = _try_parse_content_tool_call(content)
+    assert result is not None
+    assert result["function"]["arguments"] == {"code": "pass"}
+
+
+def test_try_parse_content_tool_call_arguments_invalid_json_str_none() -> None:
+    content = '{"name": "execute_bpy", "arguments": "not-json"}'
+    assert _try_parse_content_tool_call(content) is None
+
+
+# ── run_agent_loop — content-fallback tool dispatch ──────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_run_agent_loop_dispatches_tool_when_model_writes_json_in_content() -> (
+    None
+):
+    """Phase 3: model puts tool call in content field; loop should still dispatch."""
+    session = _make_session()
+    session.call_tool = AsyncMock(
+        return_value=_make_tool_call_result('{"status":"success","output":"ok"}')
+    )
+
+    ollama = MagicMock()
+    # First response: tool call as JSON text in content, tool_calls=[]
+    ollama.post = AsyncMock(
+        side_effect=[
+            _make_ollama_response(
+                content='{"name": "execute_bpy", "arguments": {"code": "pass"}}',
+                tool_calls=[],
+            ),
+            _make_ollama_response(content="Done.", tool_calls=[]),
+        ]
+    )
+
+    mock_sse, mock_cs = _make_mcp_patches(session)
+    with (
+        patch("app.agent.loop.sse_client", mock_sse),
+        patch("app.agent.loop.ClientSession", mock_cs),
+    ):
+        result = await run_agent_loop(
+            AgentRunRequest(steps=["1. add a cube"]),
+            ollama,
+            _make_settings(),
+        )
+
+    session.call_tool.assert_awaited_once_with(
+        "execute_bpy", arguments={"code": "pass"}
+    )
+    assert result.answer == "Done."
+    assert len(result.iterations) == 1
+    assert result.iterations[0].tool == "execute_bpy"
+
+
+@pytest.mark.asyncio
+async def test_run_generate_loop_dispatches_tool_from_content_fallback() -> None:
+    """Phase 3 generate: model puts tool call in content field; loop dispatches."""
+    session = _make_session()
+    session.call_tool = AsyncMock(
+        return_value=_make_tool_call_result('{"status":"success","output":"cube ok"}')
+    )
+
+    ollama = MagicMock()
+    ollama.post = AsyncMock(
+        side_effect=[
+            _make_ollama_response(
+                content='{"name": "execute_bpy", "arguments": {"code": "pass"}}',
+                tool_calls=[],
+            ),
+            _make_ollama_response(content="import bpy", tool_calls=[]),
+        ]
+    )
+
+    mock_sse, mock_cs = _make_mcp_patches(session)
+    with (
+        patch("app.agent.loop.sse_client", mock_sse),
+        patch("app.agent.loop.ClientSession", mock_cs),
+        patch(
+            "app.agent.loop.hybrid_search",
+            new_callable=AsyncMock,
+            return_value=_make_search_response(),
+        ),
+    ):
+        result = await run_generate_loop(
+            AgentGenerateRequest(task="add a cube", version=BLENDER_VERSION),
+            MagicMock(),
+            ollama,
+            _make_settings(),
+        )
+
+    session.call_tool.assert_awaited_once_with(
+        "execute_bpy", arguments={"code": "pass"}
+    )
+    assert result.winning_iteration == 1
+    assert result.blender_output == "cube ok"
 
 
 # ── _extract_tool_status ─────────────────────────────────────────────────────

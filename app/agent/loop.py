@@ -88,6 +88,41 @@ def _mcp_tools_to_ollama(tools: list[Any]) -> list[dict[str, Any]]:
     ]
 
 
+def _try_parse_content_tool_call(content: str) -> dict[str, Any] | None:
+    """Return an Ollama-format tool_call dict when content is a JSON tool call.
+
+    Some models (e.g. qwen2.5-coder:7b) write the intended tool call as a
+    JSON blob in the content field instead of populating tool_calls.  Handles
+    content wrapped in a markdown code block (```json ... ```) and arguments
+    serialised as a nested JSON string.
+    """
+    if not content:
+        return None
+    stripped = content.strip()
+    if stripped.startswith("```"):
+        lines = stripped.splitlines()
+        if len(lines) >= 2 and lines[-1].strip() == "```":
+            stripped = "\n".join(lines[1:-1]).strip()
+        else:
+            return None
+    try:
+        parsed = json.loads(stripped)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    name = parsed.get("name")
+    arguments = parsed.get("arguments")
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments)
+        except json.JSONDecodeError:
+            return None
+    if isinstance(name, str) and isinstance(arguments, dict):
+        return {"function": {"name": name, "arguments": arguments}}
+    return None
+
+
 def _build_initial_messages(steps: list[str]) -> list[dict[str, Any]]:
     return [
         {"role": "system", "content": _AGENT_SYSTEM_PROMPT},
@@ -161,6 +196,16 @@ async def run_agent_loop(
                     data = response.json()
                     message = data["message"]
                     tool_calls = message.get("tool_calls") or []
+
+                    if not tool_calls:
+                        fallback = _try_parse_content_tool_call(
+                            message.get("content", "")
+                        )
+                        if fallback:
+                            logger.debug(
+                                "agent iteration=%d content-fallback detected", i
+                            )
+                            tool_calls = [fallback]
 
                     if not tool_calls:
                         return AgentRunResponse(
@@ -305,6 +350,16 @@ async def run_generate_loop(
                     data = response.json()
                     message = data["message"]
                     tool_calls = message.get("tool_calls") or []
+
+                    if not tool_calls:
+                        fallback = _try_parse_content_tool_call(
+                            message.get("content", "")
+                        )
+                        if fallback:
+                            logger.debug(
+                                "agent iteration=%d content-fallback detected", i
+                            )
+                            tool_calls = [fallback]
 
                     if not tool_calls:
                         return AgentGenerateResponse(

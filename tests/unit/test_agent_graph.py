@@ -262,6 +262,37 @@ async def test_graph_success_flag_not_set_for_other_tools() -> None:
     assert final_state["success_flag"] is False
 
 
+# ── content-fallback: model writes tool call as JSON text in content ─────────
+
+
+@pytest.mark.asyncio
+async def test_graph_dispatches_tool_when_model_writes_json_in_content() -> None:
+    """Phase 4: when model returns tool call in content field, loop still dispatches."""
+    tool = _make_lc_tool(
+        "execute_bpy", return_value='{"status": "success", "output": "cube added"}'
+    )
+    json_content = '{"name": "execute_bpy", "arguments": {"code": "import bpy"}}'
+    # First response: no tool_calls, but content has the JSON blob
+    ai_with_content = AIMessage(content=json_content)
+    mock_model = _make_mock_model(
+        [
+            ai_with_content,
+            _make_ai_message_final("Script complete."),
+        ]
+    )
+    graph = build_write_run_fix_graph(mock_model, [tool])
+
+    final_state = await graph.ainvoke(_make_base_state())
+
+    assert final_state["iteration_count"] == 1
+    assert len(final_state["iteration_logs"]) == 1
+    assert final_state["iteration_logs"][0]["status"] == "success"
+    assert final_state["iteration_logs"][0]["tool"] == "execute_bpy"
+    last = final_state["messages"][-1]
+    assert isinstance(last, AIMessage)
+    assert last.content == "Script complete."
+
+
 # ── run_graph_loop integration tests (patched) ──────────────────────────────
 
 
