@@ -446,3 +446,27 @@ compiled and invoked in `scripts/verify_langgraph.py` and in six unit tests in
 `tests/unit/test_langgraph_env.py`. No FastAPI routes, no MCP connections, and no Ollama calls
 are added in this story. Graph logic (model-call node, tool-dispatch node, conditional loop
 edge) arrives in US-38 and US-39.
+
+### US-38: MCP tool binding layer
+
+US-38 adds `app/agent/graph_tools.py`, which provides the `mcp_tools_session` async context
+manager. It opens one MCP SSE connection per call (using the same `sse_client` +
+`ClientSession` transport already used by the hand-rolled loop), calls
+`langchain_mcp_adapters.tools.load_mcp_tools(session)` to convert the MCP tool manifest into
+LangChain `BaseTool` objects, yields the list, and closes the connection on exit.
+
+The three tools — `execute_bpy`, `introspect_api`, and `get_scene_state` — are returned with
+their names and descriptions taken directly from the Phase 3 MCP server's tool manifest. No
+tool logic is duplicated or re-implemented. `app/mcp/server.py` is not modified.
+
+The connection is opened once per `async with mcp_tools_session(url)` block. Tools share the
+same `ClientSession` for all calls within that block; a new connection is not opened on every
+tool invocation.
+
+`scripts/bind_mcp_tools.py` is a runnable verification script (analogous to
+`scripts/verify_langgraph.py`) that connects to the MCP server, prints the loaded tool names
+and descriptions, and invokes `execute_bpy` with `print("hello")` to confirm end-to-end
+execution parity.
+
+US-39 will import `mcp_tools_session` from this module to bind tools to the LangGraph
+tool-dispatch node.
