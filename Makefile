@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs logs-tail worker mcp-server blender-check test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect index eval-rerank benchmark-retrieval benchmark-ingestion parity-test lint format typecheck ci clean
+.PHONY: help install up down logs logs-tail worker mcp-server blender-check test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect index eval-rerank benchmark-retrieval benchmark-ingestion parity-test tradeoffs lint format typecheck ci clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -104,6 +104,10 @@ benchmark-ingestion: ## Run ingestion throughput benchmark (sequential vs concur
 
 parity-test: ## Run parity test comparing Phase 3 and Phase 4 agent endpoints (stack + MCP server required)
 	uv run python scripts/parity_test.py
+
+tradeoffs: parity-test ## Run parity test and print path to the Phase 4 tradeoff analysis document
+	@echo ""
+	@echo "Tradeoff analysis: docs/ai/PHASE4_TRADEOFFS_.md"
 
 lint: ## Check code style and imports — read-only gate (run format first to auto-fix)
 	uv run ruff check .

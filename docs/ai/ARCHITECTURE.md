@@ -533,3 +533,11 @@ script submits the same step list to both endpoints and compares `status_code`,
 `iteration_limit_reached`, `total_iterations`, and `tool_sequence`. Any difference is printed
 to stdout as a `PARITY DIFF` entry. Exit 0 means parity is confirmed; exit 1 means the
 endpoints diverged.
+
+**Framework tradeoff analysis (US-41).** The concrete tradeoffs between this LangGraph
+implementation and the Phase 3 hand-rolled loop — lines of orchestration code, what explicit
+`GraphState` bought over a plain accumulating list, what LangGraph made harder to debug, and a
+recommendation on when to use each approach — are documented in `docs/ai/PHASE4_TRADEOFFS_.md`.
+Every claim in that document references a specific node, edge condition, or code path from
+`app/agent/loop.py` and `app/agent/graph.py`. Run `make tradeoffs` to reproduce the parity
+comparison referenced in the document.

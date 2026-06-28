@@ -37,6 +37,7 @@ All entry points are make targets — never run tools directly.
 | `make benchmark-retrieval` | Compare sequential vs concurrent retrieval latency (stack + index required) |
 | `make benchmark-ingestion` | Measure ingestion throughput: sequential vs concurrent, per-stage timings |
 | `make parity-test` | Run behavior parity test comparing /agent/run (Phase 3) and /agent/graph-run (Phase 4); stack and MCP server must be running |
+| `make tradeoffs`   | Run parity test then print path to docs/ai/PHASE4_TRADEOFFS_.md (stack + MCP server required) |
 
 ## Rules
 
@@ -128,6 +129,7 @@ Fields populated from environment variables have no Python-level default, so myp
 - docs/ai/CONVENTIONS.md
 - docs/ai/DOMAIN.md
 - docs/ai/CORPUS_PIPELINE.md
+- docs/ai/PHASE4_TRADEOFFS_.md
 
 ## Key routes
 
