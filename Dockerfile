@@ -12,6 +12,10 @@ RUN uv sync --no-dev --frozen
 ENV PATH="/app/.venv/bin:$PATH"
 
 COPY app/ ./app/
+COPY scripts/_bpy_execute_inner.py \
+     scripts/_bpy_get_scene_state_inner.py \
+     scripts/_bpy_introspect_api_inner.py \
+     ./scripts/
 
 EXPOSE 8000
 

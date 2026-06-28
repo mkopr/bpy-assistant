@@ -46,19 +46,32 @@ services:
       retries: 10
       start_period: 30s
 
+  mcp:
+    build: .
+    command: ["python", "-m", "app.mcp.server"]
+    ports:
+      - "3000:3000"
+    env_file: .env
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/3000"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
   api:
     build: .
     ports:
       - "8000:8000"
     env_file: .env
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     depends_on:
       qdrant:
         condition: service_healthy
       redis:
         condition: service_healthy
       ollama:
+        condition: service_healthy
+      mcp:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
