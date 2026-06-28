@@ -520,3 +520,16 @@ implementations run in parallel during Phase 4 for behaviour parity testing (US-
 Every iteration produces exactly two log lines readable without inspecting the response:
 `node=model_call iteration=N messages_in_context=M` and
 `node=tool_dispatch iteration=N tool=NAME status=S`.
+
+### Behavior parity test (US-40)
+
+Both `/api/v1/agent/run` (Phase 3, hand-rolled) and `/api/v1/agent/graph-run` (Phase 4,
+LangGraph) are registered on the same FastAPI router in `app/agent/router.py` and share the
+same `mcp_server_url`, `max_agent_iterations`, and `generation_model` settings. No
+configuration change is required to reach both simultaneously.
+
+Run `make parity-test` to invoke `scripts/parity_test.py` against the running stack. The
+script submits the same step list to both endpoints and compares `status_code`,
+`iteration_limit_reached`, `total_iterations`, and `tool_sequence`. Any difference is printed
+to stdout as a `PARITY DIFF` entry. Exit 0 means parity is confirmed; exit 1 means the
+endpoints diverged.

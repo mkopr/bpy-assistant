@@ -36,6 +36,7 @@ All entry points are make targets — never run tools directly.
 | `make clean`        | Remove build artefacts and caches            |
 | `make benchmark-retrieval` | Compare sequential vs concurrent retrieval latency (stack + index required) |
 | `make benchmark-ingestion` | Measure ingestion throughput: sequential vs concurrent, per-stage timings |
+| `make parity-test` | Run behavior parity test comparing /agent/run (Phase 3) and /agent/graph-run (Phase 4); stack and MCP server must be running |
 
 ## Rules
 

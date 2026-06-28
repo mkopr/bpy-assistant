@@ -272,3 +272,109 @@ def test_agent_generate_limit_hit_returns_200_not_error(client: TestClient) -> N
     assert body["iteration_limit_reached"] is True
     assert body["script"] is None
     assert body["last_error"] == "SyntaxError: invalid syntax"
+
+
+# ── POST /api/v1/agent/graph-run ─────────────────────────────────────────────
+
+
+def test_graph_run_request_schema_rejects_empty_steps(client: TestClient) -> None:
+    response = client.post("/api/v1/agent/graph-run", json={"steps": []})
+    assert response.status_code == 422
+
+
+def test_graph_run_request_schema_rejects_missing_steps(client: TestClient) -> None:
+    response = client.post("/api/v1/agent/graph-run", json={})
+    assert response.status_code == 422
+
+
+def test_graph_run_mcp_unavailable_returns_503(client: TestClient) -> None:
+    mock_cm = MagicMock()
+    mock_cm.__aenter__ = AsyncMock(side_effect=ConnectionRefusedError("refused"))
+    mock_cm.__aexit__ = AsyncMock(return_value=False)
+    with patch("app.agent.graph.mcp_tools_session", return_value=mock_cm):
+        response = client.post(
+            "/api/v1/agent/graph-run",
+            json={"steps": ["1. add a cube"]},
+        )
+    assert response.status_code == 503
+    assert "MCP" in response.json()["detail"]
+
+
+def test_graph_run_returns_200_with_correct_response_shape(client: TestClient) -> None:
+    fake = AgentRunResponse(
+        answer="done",
+        iterations=[],
+        iteration_limit_reached=False,
+        total_iterations=1,
+    )
+    with patch(
+        "app.agent.router.run_graph_loop",
+        new_callable=AsyncMock,
+        return_value=fake,
+    ):
+        response = client.post(
+            "/api/v1/agent/graph-run",
+            json={"steps": ["1. add a cube"]},
+        )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["answer"] == "done"
+    assert "iteration_limit_reached" in body
+    assert body["total_iterations"] == 1
+
+
+def test_graph_run_limit_hit_returns_200_not_error(client: TestClient) -> None:
+    fake = AgentRunResponse(
+        answer=None,
+        iterations=[
+            IterationLog(
+                iteration=1,
+                tool="execute_bpy",
+                arguments={"code": "pass"},
+                status="error",
+            )
+        ],
+        iteration_limit_reached=True,
+        total_iterations=1,
+    )
+    with patch(
+        "app.agent.router.run_graph_loop",
+        new_callable=AsyncMock,
+        return_value=fake,
+    ):
+        response = client.post(
+            "/api/v1/agent/graph-run",
+            json={"steps": ["1. do something"]},
+        )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["iteration_limit_reached"] is True
+    assert body["answer"] is None
+
+
+def test_graph_run_and_agent_run_share_response_schema(client: TestClient) -> None:
+    same_response = AgentRunResponse(
+        answer="x",
+        iterations=[],
+        iteration_limit_reached=False,
+        total_iterations=1,
+    )
+    with (
+        patch(
+            "app.agent.router.run_agent_loop",
+            new_callable=AsyncMock,
+            return_value=same_response,
+        ),
+        patch(
+            "app.agent.router.run_graph_loop",
+            new_callable=AsyncMock,
+            return_value=same_response,
+        ),
+    ):
+        r_run = client.post("/api/v1/agent/run", json={"steps": ["1. add a cube"]})
+        r_graph = client.post(
+            "/api/v1/agent/graph-run", json={"steps": ["1. add a cube"]}
+        )
+    assert r_run.status_code == 200
+    assert r_graph.status_code == 200
+    assert set(r_run.json().keys()) == set(r_graph.json().keys())

@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs logs-tail worker mcp-server blender-check test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect index eval-rerank benchmark-retrieval benchmark-ingestion lint format typecheck ci clean
+.PHONY: help install up down logs logs-tail worker mcp-server blender-check test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect index eval-rerank benchmark-retrieval benchmark-ingestion parity-test lint format typecheck ci clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -101,6 +101,9 @@ benchmark-retrieval: ## Compare sequential vs concurrent retrieval latency (stac
 
 benchmark-ingestion: ## Run ingestion throughput benchmark (sequential vs concurrent; stack must be running and chunks.json present)
 	OLLAMA_BASE_URL=http://localhost:11434 QDRANT_URL=http://localhost:6333 EMBED_CONCURRENCY=4 PYTHONPATH=. uv run python scripts/benchmark_ingestion.py --limit 200
+
+parity-test: ## Run parity test comparing Phase 3 and Phase 4 agent endpoints (stack + MCP server required)
+	uv run python scripts/parity_test.py
 
 lint: ## Check code style and imports — read-only gate (run format first to auto-fix)
 	uv run ruff check .
