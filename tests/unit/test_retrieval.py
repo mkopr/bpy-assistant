@@ -180,7 +180,13 @@ async def test_dense_and_keyword_overlap_execution() -> None:
         patch("app.retrieval.service._keyword_search", slow_keyword),
     ):
         await hybrid_search(
-            "test query", BLENDER_VERSION, 5, qdrant_mock, AsyncMock(), "model", rerank=False
+            "test query",
+            BLENDER_VERSION,
+            5,
+            qdrant_mock,
+            AsyncMock(),
+            "model",
+            rerank=False,
         )
 
     assert "keyword_start" in events
@@ -201,7 +207,13 @@ async def test_concurrent_produces_same_results_as_sequential() -> None:
         patch("app.retrieval.service._keyword_search", AsyncMock(return_value=keyword)),
     ):
         response = await hybrid_search(
-            "test query", BLENDER_VERSION, 5, qdrant_mock, AsyncMock(), "model", rerank=False
+            "test query",
+            BLENDER_VERSION,
+            5,
+            qdrant_mock,
+            AsyncMock(),
+            "model",
+            rerank=False,
         )
 
     expected = _rrf_merge(dense, keyword, 5)
@@ -234,7 +246,13 @@ async def test_embed_failure_raises_502() -> None:
     ):
         with pytest.raises(HTTPException) as exc_info:
             await hybrid_search(
-                "test", BLENDER_VERSION, 5, qdrant_mock, AsyncMock(), "model", rerank=False
+                "test",
+                BLENDER_VERSION,
+                5,
+                qdrant_mock,
+                AsyncMock(),
+                "model",
+                rerank=False,
             )
 
     assert exc_info.value.status_code == 502

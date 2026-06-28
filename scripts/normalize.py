@@ -81,7 +81,9 @@ def _find_boilerplate_end(lines: list[str]) -> int:
     for i, line in enumerate(lines):
         if line == sep and i + 1 < len(lines):
             title = lines[i + 1]
-            if title not in _BOILERPLATE_SECTION_TITLES and not _INTRO_TITLE_RE.match(title):
+            if title not in _BOILERPLATE_SECTION_TITLES and not _INTRO_TITLE_RE.match(
+                title
+            ):
                 return i
     return len(lines)
 

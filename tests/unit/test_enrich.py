@@ -30,7 +30,8 @@ def _stub_entry(
     filename: str = f"blender-{BLENDER_VERSION}-api-bpy-types.txt",
     symbol_name: str | None = "bpy.types",
     version: str | None = BLENDER_VERSION,
-    source_url: str | None = f"https://docs.blender.org/api/{BLENDER_VERSION}/bpy.types.html",
+    source_url: str
+    | None = f"https://docs.blender.org/api/{BLENDER_VERSION}/bpy.types.html",
     content_type: str | None = "api_reference",
     section_slug: str | None = "bpy-types",
     flagged: bool = False,

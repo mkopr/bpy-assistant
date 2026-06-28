@@ -141,7 +141,8 @@ def test_write_json_omits_flagged_entries(tmp_path: Path) -> None:
 def test_render_contains_type_column(tmp_path: Path) -> None:
     entries = [
         _stub_entry(
-            filename=f"blender-{BLENDER_VERSION}-api-bpy-types.txt", content_type="api_reference"
+            filename=f"blender-{BLENDER_VERSION}-api-bpy-types.txt",
+            content_type="api_reference",
         ),
         ClassificationEntry(
             filename=f"blender-{BLENDER_VERSION}-api-info.txt",

@@ -13,7 +13,6 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from scripts.inventory import BLENDER_VERSION
 from scripts.introspect import (
     _extract_symbol_name,
     _format_op_entry,
@@ -25,6 +24,7 @@ from scripts.introspect import (
     _resolve_blender,
     main,
 )
+from scripts.inventory import BLENDER_VERSION
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -320,7 +320,10 @@ def test_make_chunks_all_entries_have_positive_token_estimate() -> None:
 
 def test_make_chunks_version_inherited_from_entries() -> None:
     chunks = _make_chunks(
-        [_type_entry(version=BLENDER_VERSION)], min_tokens=1, max_tokens=800, timestamp="T"
+        [_type_entry(version=BLENDER_VERSION)],
+        min_tokens=1,
+        max_tokens=800,
+        timestamp="T",
     )
     for c in chunks:
         assert c.version == BLENDER_VERSION

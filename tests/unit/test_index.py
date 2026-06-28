@@ -42,7 +42,9 @@ def _make_chunk(chunk_id: str, **overrides: str) -> dict[str, object]:
 
 
 def test_collection_name_replaces_dots() -> None:
-    assert _collection_name(BLENDER_VERSION) == f"bpy-{BLENDER_VERSION.replace('.', '-')}"
+    assert (
+        _collection_name(BLENDER_VERSION) == f"bpy-{BLENDER_VERSION.replace('.', '-')}"
+    )
 
 
 def test_collection_name_major_only() -> None:
@@ -124,22 +126,30 @@ def test_build_points_length_mismatch_raises() -> None:
 
 
 def test_render_report_shows_written() -> None:
-    report = _render_report(written=42, skipped=0, collection=f"bpy-{BLENDER_VERSION.replace('.', '-')}")
+    report = _render_report(
+        written=42, skipped=0, collection=f"bpy-{BLENDER_VERSION.replace('.', '-')}"
+    )
     assert "written" in report
     assert "42" in report
 
 
 def test_render_report_shows_collection() -> None:
-    report = _render_report(written=10, skipped=0, collection=f"bpy-{BLENDER_VERSION.replace('.', '-')}")
+    report = _render_report(
+        written=10, skipped=0, collection=f"bpy-{BLENDER_VERSION.replace('.', '-')}"
+    )
     assert "bpy-5-1" in report
 
 
 def test_render_report_zero_skips_omits_skipped_line() -> None:
-    report = _render_report(written=10, skipped=0, collection=f"bpy-{BLENDER_VERSION.replace('.', '-')}")
+    report = _render_report(
+        written=10, skipped=0, collection=f"bpy-{BLENDER_VERSION.replace('.', '-')}"
+    )
     assert "skipped" not in report
 
 
 def test_render_report_nonzero_skips_shows_skipped() -> None:
-    report = _render_report(written=10, skipped=2, collection=f"bpy-{BLENDER_VERSION.replace('.', '-')}")
+    report = _render_report(
+        written=10, skipped=2, collection=f"bpy-{BLENDER_VERSION.replace('.', '-')}"
+    )
     assert "skipped" in report
     assert "2" in report
