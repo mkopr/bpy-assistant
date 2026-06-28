@@ -16,6 +16,7 @@ All entry points are make targets — never run tools directly.
 | `make down`         | Stop and remove containers (named volumes preserved)                       |
 | `make worker`       | Start the arq background ingestion worker (Redis must be running, stack must be up) |
 | `make mcp-server`   | Start the MCP server (SSE transport, port 3000; MCP_HOST and MCP_PORT read from .env) |
+| `make blender-check` | Verify Blender is reachable; prints version and exits 0, or error and exits non-zero |
 | `make logs`         | Tail logs from all services (Ctrl-C to stop)                               |
 | `make logs-tail`    | Print last 50 log lines from all services (non-blocking)                   |
 | `make pull-models`  | Pull Ollama models                           |
@@ -40,6 +41,11 @@ All entry points are make targets — never run tools directly.
 **Docker networking**: When the `api` service runs as a Docker container, `QDRANT_URL` must be
 `http://qdrant:6333` and `OLLAMA_BASE_URL` must be `http://ollama:11434` (Docker service names,
 not `localhost`). Set these values in `.env` before running `make up`.
+
+**Blender prerequisite**: Blender must be configured before starting the MCP server. Run
+`make blender-check` to verify the binary is reachable. Set `BLENDER_BIN=/path/to/blender` in
+`.env`; leave empty to rely on PATH lookup. The MCP server logs a startup ERROR if Blender is not
+found but does not crash — tool calls will return structured errors until Blender is configured.
 
 **YOU MUST**: Run all model-generated `bpy` only in the sandboxed headless throwaway Blender
 instance. Never against host files or real `.blend` data. The PreToolUse hook enforces this

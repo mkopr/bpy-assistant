@@ -2,15 +2,24 @@ from __future__ import annotations
 
 import inspect
 import json
+import logging
 import typing
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.core.config import Settings
 from app.mcp.blender import ExecutionResult
-from app.mcp.server import execute_bpy, get_scene_state, introspect_api
+from app.mcp.server import execute_bpy, get_scene_state, introspect_api, main
 from scripts.inventory import BLENDER_VERSION
+
+
+def _make_server_settings() -> Settings:
+    s: MagicMock = MagicMock(spec=Settings)
+    s.mcp_host = "0.0.0.0"
+    s.mcp_port = 3000
+    return s  # type: ignore[return-value]
 
 
 def test_execute_bpy_requires_code_parameter() -> None:
@@ -337,3 +346,65 @@ def test_all_three_tool_functions_exported() -> None:
 
 def test_mcp_server_module_imports_without_starting_server() -> None:
     from app.mcp import server  # noqa: F401
+
+
+# ---------------------------------------------------------------------------
+# main() startup logging
+# ---------------------------------------------------------------------------
+
+
+def test_main_logs_info_when_blender_reachable(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with (
+        patch(
+            "app.mcp.server.check_blender",
+            return_value=(True, "Blender 5.1.0 (hash)"),
+        ),
+        patch("app.mcp.server.get_settings", return_value=_make_server_settings()),
+        patch("app.mcp.server.mcp.run"),
+        caplog.at_level(logging.INFO, logger="app.mcp.server"),
+    ):
+        main()
+    info_messages = [r.message for r in caplog.records if r.levelno == logging.INFO]
+    assert any("reachable" in m for m in info_messages)
+
+
+def test_main_logs_error_when_blender_not_reachable(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with (
+        patch(
+            "app.mcp.server.check_blender",
+            return_value=(False, "binary not found at /bad/path"),
+        ),
+        patch("app.mcp.server.get_settings", return_value=_make_server_settings()),
+        patch("app.mcp.server.mcp.run"),
+        caplog.at_level(logging.ERROR, logger="app.mcp.server"),
+    ):
+        main()
+    error_messages = [r.message for r in caplog.records if r.levelno == logging.ERROR]
+    assert any("not reachable" in m for m in error_messages)
+
+
+def test_main_does_not_raise_when_blender_not_reachable() -> None:
+    with (
+        patch("app.mcp.server.check_blender", return_value=(False, "not found")),
+        patch("app.mcp.server.get_settings", return_value=_make_server_settings()),
+        patch("app.mcp.server.mcp.run"),
+    ):
+        main()  # must not raise
+
+
+@pytest.mark.parametrize("reachable", [True, False])
+def test_main_logs_ready_message_regardless_of_blender_status(
+    reachable: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    with (
+        patch("app.mcp.server.check_blender", return_value=(reachable, "msg")),
+        patch("app.mcp.server.get_settings", return_value=_make_server_settings()),
+        patch("app.mcp.server.mcp.run"),
+        caplog.at_level(logging.INFO, logger="app.mcp.server"),
+    ):
+        main()
+    assert any("MCP server ready" in r.message for r in caplog.records)

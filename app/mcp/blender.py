@@ -69,6 +69,39 @@ def _resolve_blender(settings: Settings) -> Path | None:
     return None
 
 
+def check_blender(settings: Settings) -> tuple[bool, str]:
+    """Run blender --version to confirm the binary is callable.
+
+    Returns (True, version_line) on success or (False, error_message) on any failure.
+    Intentionally blocking — called before the event loop starts.
+    """
+    blender = _resolve_blender(settings)
+    if blender is None:
+        return (
+            False,
+            "Blender binary not found. Set BLENDER_BIN=/path/to/blender in .env "
+            "or ensure blender is in PATH.",
+        )
+    try:
+        proc = subprocess.run(
+            [str(blender), "--version"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except subprocess.TimeoutExpired:
+        return (False, f"Blender check timed out after 10 s (binary: {blender})")
+    except Exception as exc:
+        return (False, f"Blender check error: {exc}")
+
+    if proc.returncode != 0:
+        error = (proc.stderr or proc.stdout or "no output").strip()[:200]
+        return (False, f"Blender process failed (exit {proc.returncode}): {error}")
+
+    version_line = (proc.stdout.splitlines()[0] if proc.stdout else "").strip()
+    return (True, version_line or str(blender))
+
+
 def _run_blender_sync(
     code: str,
     blend_path: Path,

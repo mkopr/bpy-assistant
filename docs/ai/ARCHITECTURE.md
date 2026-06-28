@@ -10,7 +10,7 @@
 | Ollama                   | 11434            | `ollama/ollama:latest`      | `GET /api/version`      | Yes (named volume)  |
 | arq worker               | n/a (standalone) | `make worker`               | startup log line        | No                  |
 | MCP server               | 3000 (SSE)       | `make mcp-server`           | startup log line        | No                  |
-| Headless Blender sandbox | n/a (subprocess) | `blender --background`      | BPY_EXEC_OK stdout line | No                  |
+| Headless Blender sandbox | n/a (subprocess) | `blender --background`      | `make blender-check` (blender --version, 10 s timeout) | No                  |
 
 ### arq background worker
 
@@ -53,6 +53,14 @@ US-30 through US-32 (complete) filled in the real tool implementations; US-33 wi
 agent loop to connect to this server as an MCP client. The server holds no persistent state:
 killing and restarting it leaves no leftover connections or socket files. A fresh MCP client can
 connect immediately after restart.
+
+Blender connectivity check. When the MCP server starts, main() calls check_blender()
+(app/mcp/blender.py) before entering the serve loop. check_blender() runs
+blender --version with a 10 s timeout and logs the result at INFO (reachable) or ERROR
+(not reachable). The server does not exit when Blender is missing: each tool call returns
+its own structured JSON error ("Blender binary not found. Set BLENDER_BIN=...") so the
+model can surface it to the user. Use make blender-check to verify connectivity from the
+command line at any time.
 
 ### Agent loop endpoint
 
@@ -302,6 +310,14 @@ reversible, and requires no external model at pipeline time.
 
 **One version per index** — each Qdrant collection is pinned to a single Blender version.
 Mixing versions reproduces the API-drift problem the project exists to solve.
+
+**Blender connectivity check on MCP startup** — check_blender() runs blender --version
+before the serve loop rather than probing with a full --background --python session.
+blender --version exits in under one second and does not require Python or a scene load,
+making it suitable as a startup health probe. A full Python probe would add several
+seconds to every mcp-server restart. The server does not abort when Blender is missing
+because tool calls already have individual "binary not found" error paths; a crash on
+startup would give a worse diagnostic than the structured errors the tools already emit.
 
 ## Performance
 

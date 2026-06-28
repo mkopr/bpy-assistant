@@ -7,7 +7,12 @@ from typing import Any
 from mcp.server.fastmcp import Context, FastMCP
 
 from app.core.config import get_settings
-from app.mcp.blender import run_get_scene_state, run_in_blender, run_introspect_api
+from app.mcp.blender import (
+    check_blender,
+    run_get_scene_state,
+    run_in_blender,
+    run_introspect_api,
+)
 from app.mcp.session import get_or_create
 
 logger = logging.getLogger(__name__)
@@ -110,10 +115,19 @@ def main() -> None:
         level=logging.INFO,
         format="%(asctime)s %(name)s %(levelname)s %(message)s",
     )
+    reachable, message = check_blender(settings)
+    if reachable:
+        logger.info("Blender reachable -- %s", message)
+    else:
+        logger.error(
+            "Blender not reachable -- %s"
+            " -- MCP tools will fail until Blender is configured",
+            message,
+        )
     mcp.settings.host = settings.mcp_host
     mcp.settings.port = settings.mcp_port
     logger.info(
-        "MCP server ready — accepting connections on %s:%d (SSE transport)",
+        "MCP server ready -- accepting connections on %s:%d (SSE transport)",
         settings.mcp_host,
         settings.mcp_port,
     )

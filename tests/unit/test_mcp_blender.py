@@ -13,6 +13,7 @@ from app.mcp.blender import (
     _run_blender_sync,
     _run_get_scene_state_sync,
     _run_introspect_api_sync,
+    check_blender,
     run_get_scene_state,
     run_in_blender,
     run_introspect_api,
@@ -28,6 +29,103 @@ def _make_settings(
     s.blender_bin = blender_bin
     s.mcp_output_limit = mcp_output_limit
     return s  # type: ignore[return-value]
+
+
+# ---------------------------------------------------------------------------
+# check_blender
+# ---------------------------------------------------------------------------
+
+
+def test_check_blender_returns_false_when_binary_not_found() -> None:
+    with patch("app.mcp.blender._resolve_blender", return_value=None):
+        reachable, message = check_blender(_make_settings())
+    assert reachable is False
+    assert "not found" in message.lower()
+
+
+def test_check_blender_returns_true_with_version_line_when_blender_exits_zero(
+    tmp_path: Path,
+) -> None:
+    dummy = tmp_path / "blender"
+    dummy.touch()
+    mock_proc = MagicMock()
+    mock_proc.returncode = 0
+    mock_proc.stdout = "Blender 5.1.0 (hash)\n"
+    mock_proc.stderr = ""
+    with (
+        patch("app.mcp.blender._resolve_blender", return_value=dummy),
+        patch("app.mcp.blender.subprocess.run", return_value=mock_proc),
+    ):
+        reachable, message = check_blender(_make_settings())
+    assert reachable is True
+    assert "5.1.0" in message
+
+
+def test_check_blender_returns_false_on_nonzero_exit_code(tmp_path: Path) -> None:
+    dummy = tmp_path / "blender"
+    dummy.touch()
+    mock_proc = MagicMock()
+    mock_proc.returncode = 1
+    mock_proc.stdout = ""
+    mock_proc.stderr = "crash"
+    with (
+        patch("app.mcp.blender._resolve_blender", return_value=dummy),
+        patch("app.mcp.blender.subprocess.run", return_value=mock_proc),
+    ):
+        reachable, message = check_blender(_make_settings())
+    assert reachable is False
+    assert "failed" in message.lower() or "crash" in message.lower()
+
+
+def test_check_blender_returns_false_on_timeout(tmp_path: Path) -> None:
+    dummy = tmp_path / "blender"
+    dummy.touch()
+    with (
+        patch("app.mcp.blender._resolve_blender", return_value=dummy),
+        patch(
+            "app.mcp.blender.subprocess.run",
+            side_effect=subprocess.TimeoutExpired("blender", 10),
+        ),
+    ):
+        reachable, message = check_blender(_make_settings())
+    assert reachable is False
+    assert "timed out" in message.lower()
+
+
+def test_check_blender_returns_false_on_unexpected_exception(tmp_path: Path) -> None:
+    dummy = tmp_path / "blender"
+    dummy.touch()
+    with (
+        patch("app.mcp.blender._resolve_blender", return_value=dummy),
+        patch(
+            "app.mcp.blender.subprocess.run",
+            side_effect=RuntimeError("unexpected"),
+        ),
+    ):
+        reachable, message = check_blender(_make_settings())
+    assert reachable is False
+    assert "error" in message.lower()
+
+
+def test_check_blender_uses_first_stdout_line_as_version(tmp_path: Path) -> None:
+    dummy = tmp_path / "blender"
+    dummy.touch()
+    mock_proc = MagicMock()
+    mock_proc.returncode = 0
+    mock_proc.stdout = "Blender 5.1.0 (abc)\nBuild date: 2025-01-01\n"
+    mock_proc.stderr = ""
+    with (
+        patch("app.mcp.blender._resolve_blender", return_value=dummy),
+        patch("app.mcp.blender.subprocess.run", return_value=mock_proc),
+    ):
+        reachable, message = check_blender(_make_settings())
+    assert reachable is True
+    assert message == "Blender 5.1.0 (abc)"
+
+
+# ---------------------------------------------------------------------------
+# _resolve_blender
+# ---------------------------------------------------------------------------
 
 
 def test_resolve_blender_uses_settings_blender_bin(tmp_path: Path) -> None:
