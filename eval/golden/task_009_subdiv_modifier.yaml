@@ -1,0 +1,38 @@
+id: task_009
+title: Add a cube and apply a Subdivision Surface modifier
+difficulty: complex
+blender_version: "4.2"
+bpy_symbols:
+  - bpy.ops.mesh.primitive_cube_add
+  - bpy.data.objects
+  - bpy.types.Object.modifiers
+  - bpy.types.SubsurfModifier
+steps:
+  - "1. Remove all existing objects from the scene."
+  - "2. Add a default cube at the origin."
+  - '3. Retrieve the cube object from bpy.data.objects.'
+  - '4. Add a Subdivision Surface modifier to the cube using cube.modifiers.new(name="Subdivision", type="SUBSURF").'
+  - '5. Set the modifier''s viewport levels to 2 by assigning mod.levels = 2.'
+  - '6. Confirm a modifier of type "SUBSURF" with levels == 2 is present on the cube.'
+assertions:
+  - step: 6
+    description: Cube has SUBSURF modifier at level 2
+    expression: 'any(m.type == "SUBSURF" and m.levels == 2 for m in bpy.data.objects["Cube"].modifiers)'
+reference_script: |
+  import bpy
+  import sys
+
+  for obj in list(bpy.data.objects):
+      bpy.data.objects.remove(obj, do_unlink=True)
+
+  bpy.ops.mesh.primitive_cube_add(location=(0, 0, 0))
+
+  cube = bpy.data.objects["Cube"]
+  mod = cube.modifiers.new(name="Subdivision", type="SUBSURF")
+  mod.levels = 2
+
+  result = any(m.type == "SUBSURF" and m.levels == 2 for m in bpy.data.objects["Cube"].modifiers)
+  assert result, "Expected SUBSURF modifier with levels=2 on Cube"
+
+  print("GOLDEN_OK")
+  sys.exit(0)

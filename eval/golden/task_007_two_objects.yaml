@@ -1,0 +1,33 @@
+id: task_007
+title: Add a cube and a sphere and confirm both are present
+difficulty: medium
+blender_version: "4.2"
+bpy_symbols:
+  - bpy.ops.mesh.primitive_cube_add
+  - bpy.ops.mesh.primitive_uv_sphere_add
+  - bpy.data.objects
+steps:
+  - "1. Remove all existing objects from the scene."
+  - "2. Add a default cube at (0, 0, 0)."
+  - "3. Add a UV sphere at (3, 0, 0)."
+  - '4. Confirm that exactly two MESH objects exist in bpy.data.objects.'
+assertions:
+  - step: 4
+    description: Exactly two MESH objects exist
+    expression: "len([o for o in bpy.data.objects if o.type == 'MESH']) == 2"
+reference_script: |
+  import bpy
+  import sys
+
+  for obj in list(bpy.data.objects):
+      bpy.data.objects.remove(obj, do_unlink=True)
+
+  bpy.ops.mesh.primitive_cube_add(location=(0, 0, 0))
+  bpy.ops.mesh.primitive_uv_sphere_add(location=(3, 0, 0))
+
+  mesh_count = len([o for o in bpy.data.objects if o.type == "MESH"])
+  result = mesh_count == 2
+  assert result, f"Expected exactly 2 MESH objects, found {mesh_count}"
+
+  print("GOLDEN_OK")
+  sys.exit(0)

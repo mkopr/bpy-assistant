@@ -1,0 +1,29 @@
+id: task_002
+title: Add a UV sphere to an empty scene
+difficulty: simple
+blender_version: "4.2"
+bpy_symbols:
+  - bpy.ops.mesh.primitive_uv_sphere_add
+  - bpy.data.objects
+steps:
+  - "1. Remove all existing objects from the scene."
+  - "2. Add a UV sphere at the world origin by calling bpy.ops.mesh.primitive_uv_sphere_add(location=(0, 0, 0))."
+  - '3. Confirm that exactly one object with type "MESH" is present in bpy.data.objects.'
+assertions:
+  - step: 3
+    description: One MESH object exists in the scene
+    expression: "len([o for o in bpy.data.objects if o.type == 'MESH']) == 1"
+reference_script: |
+  import bpy
+  import sys
+
+  for obj in list(bpy.data.objects):
+      bpy.data.objects.remove(obj, do_unlink=True)
+
+  bpy.ops.mesh.primitive_uv_sphere_add(location=(0, 0, 0))
+
+  result = len([o for o in bpy.data.objects if o.type == "MESH"]) == 1
+  assert result, f"Expected exactly one MESH object, found {len([o for o in bpy.data.objects if o.type == 'MESH'])}"
+
+  print("GOLDEN_OK")
+  sys.exit(0)

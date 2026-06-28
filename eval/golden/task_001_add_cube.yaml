@@ -1,0 +1,29 @@
+id: task_001
+title: Add a default cube to an empty scene
+difficulty: simple
+blender_version: "4.2"
+bpy_symbols:
+  - bpy.ops.mesh.primitive_cube_add
+  - bpy.data.objects
+steps:
+  - "1. Remove all existing objects from the scene by iterating bpy.data.objects and calling bpy.data.objects.remove(obj, do_unlink=True) on each."
+  - "2. Add a default cube at the world origin by calling bpy.ops.mesh.primitive_cube_add(location=(0, 0, 0))."
+  - '3. Confirm that exactly one object named "Cube" with type "MESH" is present in bpy.data.objects.'
+assertions:
+  - step: 3
+    description: One MESH object named Cube exists
+    expression: 'len([o for o in bpy.data.objects if o.name == "Cube" and o.type == "MESH"]) == 1'
+reference_script: |
+  import bpy
+  import sys
+
+  for obj in list(bpy.data.objects):
+      bpy.data.objects.remove(obj, do_unlink=True)
+
+  bpy.ops.mesh.primitive_cube_add(location=(0, 0, 0))
+
+  result = len([o for o in bpy.data.objects if o.name == "Cube" and o.type == "MESH"]) == 1
+  assert result, "Expected exactly one MESH object named Cube"
+
+  print("GOLDEN_OK")
+  sys.exit(0)

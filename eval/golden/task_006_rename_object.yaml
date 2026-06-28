@@ -1,0 +1,36 @@
+id: task_006
+title: Add a sphere and rename it
+difficulty: medium
+blender_version: "4.2"
+bpy_symbols:
+  - bpy.ops.mesh.primitive_uv_sphere_add
+  - bpy.data.objects
+  - bpy.types.Object.name
+steps:
+  - "1. Remove all existing objects from the scene."
+  - "2. Add a UV sphere at the origin."
+  - '3. Retrieve the sphere object (the only MESH object in the scene).'
+  - '4. Rename the object to "MySphere" by assigning obj.name = "MySphere".'
+  - '5. Confirm that an object named "MySphere" exists in bpy.data.objects.'
+assertions:
+  - step: 5
+    description: An object named MySphere exists
+    expression: '"MySphere" in bpy.data.objects'
+reference_script: |
+  import bpy
+  import sys
+
+  for obj in list(bpy.data.objects):
+      bpy.data.objects.remove(obj, do_unlink=True)
+
+  bpy.ops.mesh.primitive_uv_sphere_add(location=(0, 0, 0))
+
+  mesh_objects = [o for o in bpy.data.objects if o.type == "MESH"]
+  obj = mesh_objects[0]
+  obj.name = "MySphere"
+
+  result = "MySphere" in bpy.data.objects
+  assert result, "Expected an object named MySphere in bpy.data.objects"
+
+  print("GOLDEN_OK")
+  sys.exit(0)

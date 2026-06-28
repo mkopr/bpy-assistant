@@ -1,0 +1,32 @@
+id: task_003
+title: Add an Empty object at a specific location
+difficulty: simple
+blender_version: "4.2"
+bpy_symbols:
+  - bpy.ops.object.empty_add
+  - bpy.data.objects
+steps:
+  - "1. Remove all existing objects from the scene."
+  - "2. Add an Empty object at location (1, 2, 3) by calling bpy.ops.object.empty_add(location=(1, 2, 3))."
+  - '3. Confirm one object of type "EMPTY" exists in bpy.data.objects and its location is (1, 2, 3).'
+assertions:
+  - step: 3
+    description: One EMPTY object exists at (1, 2, 3)
+    expression: "any(o.type == 'EMPTY' and tuple(round(x, 4) for x in o.location) == (1.0, 2.0, 3.0) for o in bpy.data.objects)"
+reference_script: |
+  import bpy
+  import sys
+
+  for obj in list(bpy.data.objects):
+      bpy.data.objects.remove(obj, do_unlink=True)
+
+  bpy.ops.object.empty_add(location=(1, 2, 3))
+
+  result = any(
+      o.type == "EMPTY" and tuple(round(x, 4) for x in o.location) == (1.0, 2.0, 3.0)
+      for o in bpy.data.objects
+  )
+  assert result, "Expected one EMPTY object at location (1, 2, 3)"
+
+  print("GOLDEN_OK")
+  sys.exit(0)

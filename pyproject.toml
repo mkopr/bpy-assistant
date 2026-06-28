@@ -22,6 +22,9 @@ dependencies = [
     # langchain-ollama: ChatOllama wraps Ollama /api/chat for LangGraph model nodes;
     #   pinned to match langchain-core ABI from the same resolution
     "langchain-ollama>=1.1.0,<1.2.0",
+    # Phase 5 — evaluation pipeline (US-42)
+    # pyyaml: loads golden task YAML files in scripts/validate_golden.py and unit tests
+    "pyyaml>=6.0",
 ]
 
 [project.optional-dependencies]

@@ -1,0 +1,40 @@
+id: task_010
+title: Add a cube with a red diffuse material
+difficulty: complex
+blender_version: "4.2"
+bpy_symbols:
+  - bpy.ops.mesh.primitive_cube_add
+  - bpy.data.objects
+  - bpy.data.materials
+  - bpy.types.Material.diffuse_color
+steps:
+  - "1. Remove all existing objects and materials from the scene."
+  - '2. Add a default cube at the origin.'
+  - '3. Create a new material named "RedMat" using bpy.data.materials.new(name="RedMat").'
+  - '4. Set the material''s diffuse_color to pure red with full opacity: mat.diffuse_color = (1.0, 0.0, 0.0, 1.0).'
+  - '5. Append the material to the cube''s mesh material slots.'
+  - '6. Confirm the first material slot of the cube has diffuse_color (1.0, 0.0, 0.0, 1.0).'
+assertions:
+  - step: 6
+    description: Cube has a red material in slot 0
+    expression: 'tuple(round(x, 2) for x in bpy.data.objects["Cube"].data.materials[0].diffuse_color) == (1.0, 0.0, 0.0, 1.0)'
+reference_script: |
+  import bpy
+  import sys
+
+  for obj in list(bpy.data.objects):
+      bpy.data.objects.remove(obj, do_unlink=True)
+  for mat in list(bpy.data.materials):
+      bpy.data.materials.remove(mat)
+
+  bpy.ops.mesh.primitive_cube_add(location=(0, 0, 0))
+
+  mat = bpy.data.materials.new(name="RedMat")
+  mat.diffuse_color = (1.0, 0.0, 0.0, 1.0)
+  bpy.data.objects["Cube"].data.materials.append(mat)
+
+  result = tuple(round(x, 2) for x in bpy.data.objects["Cube"].data.materials[0].diffuse_color) == (1.0, 0.0, 0.0, 1.0)
+  assert result, f"Expected red diffuse_color (1, 0, 0, 1), got {tuple(bpy.data.objects['Cube'].data.materials[0].diffuse_color)}"
+
+  print("GOLDEN_OK")
+  sys.exit(0)

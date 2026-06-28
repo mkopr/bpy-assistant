@@ -521,6 +521,10 @@ Every iteration produces exactly two log lines readable without inspecting the r
 `node=model_call iteration=N messages_in_context=M` and
 `node=tool_dispatch iteration=N tool=NAME status=S`.
 
+### Evaluation pipeline (Phase 5)
+
+The Phase 5 evaluation layer sits above the agent loop and uses the same headless Blender subprocess infrastructure already in place. It adds no new runtime services. The golden task set (`eval/golden/*.yaml`) is a fixed, repeatable collection of bpy tasks with known-correct outcomes; each task file contains a numbered step list, expected assertions, and a `reference_script` that prints `GOLDEN_OK` and exits 0 when all assertions pass. `make eval-golden-check` (backed by `scripts/validate_golden.py`) validates that every task file has all required fields and exits non-zero if any task is malformed. The full evaluation pipeline design — executable script runner (US-43), hallucination checker (US-44), RAGAS metrics (US-45), and full-stack E2E (US-46) — is documented in `docs/eval/ARCHITECTURE.md`.
+
 ### Behavior parity test (US-40)
 
 Both `/api/v1/agent/run` (Phase 3, hand-rolled) and `/api/v1/agent/graph-run` (Phase 4,

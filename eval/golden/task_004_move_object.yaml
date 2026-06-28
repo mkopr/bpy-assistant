@@ -1,0 +1,35 @@
+id: task_004
+title: Add a cube and move it to a non-origin location
+difficulty: medium
+blender_version: "4.2"
+bpy_symbols:
+  - bpy.ops.mesh.primitive_cube_add
+  - bpy.data.objects
+  - bpy.types.Object.location
+steps:
+  - "1. Remove all existing objects from the scene."
+  - "2. Add a default cube at the origin."
+  - '3. Retrieve the newly added cube object from bpy.data.objects by name.'
+  - '4. Set the cube''s location to (3.0, 2.0, 1.0) by assigning cube.location = (3.0, 2.0, 1.0).'
+  - '5. Confirm the cube''s location is (3.0, 2.0, 1.0).'
+assertions:
+  - step: 5
+    description: Cube is at (3, 2, 1)
+    expression: 'tuple(round(x, 4) for x in bpy.data.objects["Cube"].location) == (3.0, 2.0, 1.0)'
+reference_script: |
+  import bpy
+  import sys
+
+  for obj in list(bpy.data.objects):
+      bpy.data.objects.remove(obj, do_unlink=True)
+
+  bpy.ops.mesh.primitive_cube_add(location=(0, 0, 0))
+
+  cube = bpy.data.objects["Cube"]
+  cube.location = (3.0, 2.0, 1.0)
+
+  result = tuple(round(x, 4) for x in bpy.data.objects["Cube"].location) == (3.0, 2.0, 1.0)
+  assert result, f"Expected Cube at (3, 2, 1), got {tuple(bpy.data.objects['Cube'].location)}"
+
+  print("GOLDEN_OK")
+  sys.exit(0)
