@@ -149,6 +149,16 @@ cap is `MAX_AGENT_ITERATIONS` (env var, default 10). `MCP_SERVER_URL` (env var, 
 client — must be reachable from the FastAPI process. In Docker Compose this is typically the
 MCP server container URL.
 
+`POST /api/v1/agent/generate` returns JSON (`AgentGenerateResponse`). Drives the local model
+through a RAG-grounded write-run-fix loop. Unlike `/agent/run` it accepts a free-text task
+description and runs `hybrid_search` before entering the agent loop. Requires MCP server
+running (`make mcp-server`) AND Qdrant index present (`make index`) for the requested version.
+Body: `{"task": "add a red cube", "version": "5.1", "limit": 5, "rerank": true,
+"max_iterations": 10}` (`limit`, `rerank`, `max_iterations` are optional).
+Returns: `{"script": "...", "blender_output": "...", "winning_iteration": 2,
+"last_error": null, "iterations": [...], "iteration_limit_reached": false,
+"total_iterations": 3}`.
+
 ## Personal overrides
 
 Local overrides (API keys, personal preferences) go in a gitignored local file or an

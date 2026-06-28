@@ -5,8 +5,14 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from qdrant_client import AsyncQdrantClient
 
-from app.agent.loop import run_agent_loop
-from app.agent.schemas import AgentRunRequest, AgentRunResponse, AskRequest
+from app.agent.loop import run_agent_loop, run_generate_loop
+from app.agent.schemas import (
+    AgentGenerateRequest,
+    AgentGenerateResponse,
+    AgentRunRequest,
+    AgentRunResponse,
+    AskRequest,
+)
 from app.agent.service import generate_stream, prepare_generation
 from app.core.config import Settings, get_settings
 from app.core.dependencies import get_ollama, get_qdrant
@@ -44,3 +50,15 @@ async def agent_run(
     settings: Settings = Depends(get_settings),
 ) -> AgentRunResponse:
     return await run_agent_loop(request=body, ollama=ollama, settings=settings)
+
+
+@router.post("/agent/generate")
+async def agent_generate(
+    body: AgentGenerateRequest,
+    qdrant: AsyncQdrantClient = Depends(get_qdrant),
+    ollama: httpx.AsyncClient = Depends(get_ollama),
+    settings: Settings = Depends(get_settings),
+) -> AgentGenerateResponse:
+    return await run_generate_loop(
+        request=body, qdrant=qdrant, ollama=ollama, settings=settings
+    )

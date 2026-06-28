@@ -9,13 +9,18 @@ from fastapi import HTTPException
 
 from app.agent.loop import (
     _build_initial_messages,
+    _build_rag_messages,
+    _extract_bpy_output,
     _extract_tool_status,
     _format_tool_content,
     _mcp_tools_to_ollama,
     run_agent_loop,
+    run_generate_loop,
 )
-from app.agent.schemas import AgentRunRequest
+from app.agent.schemas import AgentGenerateRequest, AgentRunRequest
 from app.core.config import Settings
+from app.retrieval.schemas import SearchResponse
+from scripts.inventory import BLENDER_VERSION
 
 
 def _make_settings() -> Settings:
@@ -610,3 +615,241 @@ async def test_run_agent_loop_success_iteration_not_logged_at_warning(
                 _make_settings(),
             )
     assert not any(r.levelno == logging.WARNING for r in caplog.records)
+
+
+def _make_search_response(results: list | None = None) -> SearchResponse:
+    return SearchResponse(query="task", results=results or [])
+
+
+# ── _build_rag_messages ──────────────────────────────────────────────────────
+
+
+def test_build_rag_messages_system_prompt_mentions_bpy_and_docs() -> None:
+    messages = _build_rag_messages("add a cube", "chunk content here")
+    assert messages[0]["role"] == "system"
+    assert "bpy" in messages[0]["content"]
+    assert "documentation" in messages[0]["content"].lower()
+
+
+def test_build_rag_messages_user_message_contains_context_block_and_task() -> None:
+    messages = _build_rag_messages("add a cube", "DOC BLOCK")
+    user_content = messages[1]["content"]
+    assert "DOC BLOCK" in user_content
+    assert "add a cube" in user_content
+
+
+# ── _extract_bpy_output ──────────────────────────────────────────────────────
+
+
+def test_extract_bpy_output_returns_output_field() -> None:
+    result = _extract_bpy_output('{"status":"error","output":"NameError: x"}')
+    assert result == "NameError: x"
+
+
+def test_extract_bpy_output_returns_raw_on_invalid_json() -> None:
+    result = _extract_bpy_output("not json")
+    assert result == "not json"
+
+
+def test_extract_bpy_output_returns_empty_string_when_output_missing() -> None:
+    result = _extract_bpy_output('{"status":"success"}')
+    assert result == ""
+
+
+# ── run_generate_loop ────────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_run_generate_loop_happy_path_winning_iteration_is_set() -> None:
+    session = _make_session()
+    session.call_tool = AsyncMock(
+        return_value=_make_tool_call_result(
+            '{"status":"success","output":"Blender ran OK"}'
+        )
+    )
+    tc = {"function": {"name": "execute_bpy", "arguments": {"code": "pass"}}}
+    ollama = MagicMock()
+    ollama.post = AsyncMock(
+        side_effect=[
+            _make_ollama_response(tool_calls=[tc]),
+            _make_ollama_response(content="import bpy\n# script", tool_calls=[]),
+        ]
+    )
+    mock_sse, mock_cs = _make_mcp_patches(session)
+    search_response = _make_search_response()
+    with (
+        patch("app.agent.loop.sse_client", mock_sse),
+        patch("app.agent.loop.ClientSession", mock_cs),
+        patch(
+            "app.agent.loop.hybrid_search",
+            new_callable=AsyncMock,
+            return_value=search_response,
+        ),
+    ):
+        result = await run_generate_loop(
+            AgentGenerateRequest(task="add a cube", version=BLENDER_VERSION),
+            MagicMock(),
+            ollama,
+            _make_settings(),
+        )
+
+    assert result.script == "import bpy\n# script"
+    assert result.blender_output == "Blender ran OK"
+    assert result.winning_iteration == 1
+    assert result.iteration_limit_reached is False
+    assert result.last_error is None
+
+
+@pytest.mark.asyncio
+async def test_run_generate_loop_retries_after_execute_bpy_error() -> None:
+    session = _make_session()
+    session.call_tool = AsyncMock(
+        side_effect=[
+            _make_tool_call_result('{"status":"error","output":"NameError"}'),
+            _make_tool_call_result('{"status":"success","output":"OK"}'),
+        ]
+    )
+    tc = {"function": {"name": "execute_bpy", "arguments": {"code": "pass"}}}
+    ollama = MagicMock()
+    ollama.post = AsyncMock(
+        side_effect=[
+            _make_ollama_response(tool_calls=[tc]),
+            _make_ollama_response(tool_calls=[tc]),
+            _make_ollama_response(content="fixed script", tool_calls=[]),
+        ]
+    )
+    mock_sse, mock_cs = _make_mcp_patches(session)
+    with (
+        patch("app.agent.loop.sse_client", mock_sse),
+        patch("app.agent.loop.ClientSession", mock_cs),
+        patch(
+            "app.agent.loop.hybrid_search",
+            new_callable=AsyncMock,
+            return_value=_make_search_response(),
+        ),
+    ):
+        result = await run_generate_loop(
+            AgentGenerateRequest(task="fix it", version=BLENDER_VERSION),
+            MagicMock(),
+            ollama,
+            _make_settings(),
+        )
+
+    assert result.winning_iteration == 2
+    assert result.blender_output == "OK"
+    assert result.last_error is None
+
+
+@pytest.mark.asyncio
+async def test_run_generate_loop_cap_reached_returns_last_error() -> None:
+    session = _make_session()
+    session.call_tool = AsyncMock(
+        return_value=_make_tool_call_result('{"status":"error","output":"SyntaxError"}')
+    )
+    tc = {"function": {"name": "execute_bpy", "arguments": {"code": "bad"}}}
+    ollama = MagicMock()
+    ollama.post = AsyncMock(return_value=_make_ollama_response(tool_calls=[tc]))
+    mock_sse, mock_cs = _make_mcp_patches(session)
+    with (
+        patch("app.agent.loop.sse_client", mock_sse),
+        patch("app.agent.loop.ClientSession", mock_cs),
+        patch(
+            "app.agent.loop.hybrid_search",
+            new_callable=AsyncMock,
+            return_value=_make_search_response(),
+        ),
+    ):
+        result = await run_generate_loop(
+            AgentGenerateRequest(
+                task="broken task", version=BLENDER_VERSION, max_iterations=2
+            ),
+            MagicMock(),
+            ollama,
+            _make_settings(),
+        )
+
+    assert result.iteration_limit_reached is True
+    assert result.script is None
+    assert result.winning_iteration is None
+    assert result.blender_output is None
+    assert result.last_error == "SyntaxError"
+
+
+@pytest.mark.asyncio
+async def test_run_generate_loop_empty_rag_results_proceeds_without_context() -> None:
+    session = _make_session()
+    session.call_tool = AsyncMock(
+        return_value=_make_tool_call_result('{"status":"success","output":""}')
+    )
+    tc = {"function": {"name": "execute_bpy", "arguments": {"code": "pass"}}}
+    ollama = MagicMock()
+    ollama.post = AsyncMock(
+        side_effect=[
+            _make_ollama_response(tool_calls=[tc]),
+            _make_ollama_response(content="script", tool_calls=[]),
+        ]
+    )
+    mock_sse, mock_cs = _make_mcp_patches(session)
+    with (
+        patch("app.agent.loop.sse_client", mock_sse),
+        patch("app.agent.loop.ClientSession", mock_cs),
+        patch(
+            "app.agent.loop.hybrid_search",
+            new_callable=AsyncMock,
+            return_value=_make_search_response(results=[]),
+        ),
+    ):
+        result = await run_generate_loop(
+            AgentGenerateRequest(task="task", version=BLENDER_VERSION),
+            MagicMock(),
+            ollama,
+            _make_settings(),
+        )
+
+    assert result.script == "script"
+    assert result.iteration_limit_reached is False
+
+
+@pytest.mark.asyncio
+async def test_run_generate_loop_mcp_error_raises_503() -> None:
+    mock_sse_cm = MagicMock()
+    mock_sse_cm.__aenter__ = AsyncMock(side_effect=ConnectionRefusedError("refused"))
+    mock_sse_cm.__aexit__ = AsyncMock(return_value=False)
+    mock_sse = MagicMock(return_value=mock_sse_cm)
+
+    with (
+        patch("app.agent.loop.sse_client", mock_sse),
+        patch(
+            "app.agent.loop.hybrid_search",
+            new_callable=AsyncMock,
+            return_value=_make_search_response(),
+        ),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await run_generate_loop(
+                AgentGenerateRequest(task="task", version=BLENDER_VERSION),
+                MagicMock(),
+                MagicMock(),
+                _make_settings(),
+            )
+
+    assert exc_info.value.status_code == 503
+    assert "MCP connection failed" in exc_info.value.detail
+
+
+@pytest.mark.asyncio
+async def test_run_generate_loop_rag_collection_missing_raises_404() -> None:
+    with patch(
+        "app.agent.loop.hybrid_search",
+        new_callable=AsyncMock,
+        side_effect=HTTPException(status_code=404, detail="Collection not found"),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await run_generate_loop(
+                AgentGenerateRequest(task="task", version="0.0.0"),
+                MagicMock(),
+                MagicMock(),
+                _make_settings(),
+            )
+
+    assert exc_info.value.status_code == 404

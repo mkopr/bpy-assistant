@@ -56,3 +56,21 @@ class AgentRunResponse(BaseModel):
     iterations: list[IterationLog]
     iteration_limit_reached: bool
     total_iterations: int
+
+
+class AgentGenerateRequest(BaseModel):
+    task: str
+    version: str
+    limit: int = 5
+    rerank: bool = True
+    max_iterations: int | None = None
+
+
+class AgentGenerateResponse(BaseModel):
+    script: str | None
+    blender_output: str | None
+    winning_iteration: int | None
+    last_error: str | None
+    iterations: list[IterationLog]
+    iteration_limit_reached: bool
+    total_iterations: int

@@ -105,6 +105,38 @@ Logging level: INFO for successful tool calls, WARNING for all error iterations 
 
 Response shape: `{ "answer": str | null, "iterations": [{"iteration": int, "tool": str, "arguments": {...}, "status": str}], "iteration_limit_reached": bool, "total_iterations": int }`.
 
+### End-to-end generate endpoint (US-36)
+
+The end-to-end generate endpoint `POST /api/v1/agent/generate` is the unified entry point that
+stitches Phase 1 RAG retrieval with the Phase 3 agent loop. It accepts a free-text task
+description (and the Blender version to select the right Qdrant collection) rather than a
+pre-authored step list.
+
+Flow:
+
+1. `hybrid_search` (`app/retrieval/service.py`) retrieves the top-k bpy documentation chunks for
+   the task description from Qdrant. Raises HTTP 404 if the collection for the requested version
+   does not exist (caller must run `make index` first).
+2. `build_context_block` assembles the chunks into a token-budgeted context string
+   (`settings.ollama_context_window - 1024` tokens maximum).
+3. `_build_rag_messages` constructs the initial model context: a system prompt instructing the
+   model to produce a working bpy script, and a user message containing the documentation block
+   followed by the task description.
+4. The same MCP client loop as `/agent/run` iterates: model selects a tool, endpoint calls the
+   tool via MCP, full result re-enters context, repeat.
+5. The loop additionally tracks: `winning_iteration` (first iteration where `execute_bpy`
+   returned `"success"`), `blender_output` (the `"output"` field from that winning
+   `execute_bpy` call), and `last_error_output` (the `"output"` field from the most recent
+   `execute_bpy` error).
+6. On final answer (model produces no `tool_calls`): returns `script`, `blender_output`, and
+   `winning_iteration`.
+7. On cap: returns `iteration_limit_reached=True`, `last_error` set,
+   `script`/`blender_output`/`winning_iteration` all `None`.
+
+Response shape: `{ "script": str | null, "blender_output": str | null,
+"winning_iteration": int | null, "last_error": str | null,
+"iterations": [...], "iteration_limit_reached": bool, "total_iterations": int }`.
+
 ### Volume persistence
 
 | Volume          | Contents                          |

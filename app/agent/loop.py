@@ -8,9 +8,18 @@ import httpx
 from fastapi import HTTPException
 from mcp import ClientSession
 from mcp.client.sse import sse_client
+from qdrant_client import AsyncQdrantClient
 
-from app.agent.schemas import AgentRunRequest, AgentRunResponse, IterationLog
+from app.agent.schemas import (
+    AgentGenerateRequest,
+    AgentGenerateResponse,
+    AgentRunRequest,
+    AgentRunResponse,
+    IterationLog,
+)
+from app.agent.service import build_context_block
 from app.core.config import Settings
+from app.retrieval.service import hybrid_search
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +37,41 @@ _AGENT_SYSTEM_PROMPT = (
     "satisfied the script is correct, "
     "provide your final answer as plain text with no further tool calls."
 )
+
+
+_GENERATE_SYSTEM_PROMPT = (
+    "Your goal is to produce a Python bpy script that executes in Blender "
+    "without errors. Use the documentation chunks provided in the user message "
+    "as your primary reference for accurate Blender API calls. "
+    "You have access to MCP tools: execute_bpy to run bpy code in a sandboxed "
+    "headless Blender instance, introspect_api to look up live bpy symbol "
+    "signatures for the installed Blender version, and get_scene_state to "
+    "inspect the current scene objects and materials. "
+    "Write a script, execute it, read any errors, and fix them. "
+    "When execute_bpy returns a success status and you are satisfied the script "
+    "is correct, provide your final answer as the complete Python script with "
+    "no further tool calls."
+)
+
+
+def _build_rag_messages(task: str, context_block: str) -> list[dict[str, Any]]:
+    return [
+        {"role": "system", "content": _GENERATE_SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": (
+                "Documentation reference:\n\n" + context_block + "\n\nTask: " + task
+            ),
+        },
+    ]
+
+
+def _extract_bpy_output(result_text: str) -> str:
+    try:
+        parsed = json.loads(result_text)
+        return str(parsed.get("output", ""))
+    except (json.JSONDecodeError, AttributeError):
+        return result_text
 
 
 def _mcp_tools_to_ollama(tools: list[Any]) -> list[dict[str, Any]]:
@@ -190,6 +234,164 @@ async def run_agent_loop(
 
                 return AgentRunResponse(
                     answer=None,
+                    iterations=iteration_logs,
+                    iteration_limit_reached=True,
+                    total_iterations=cap,
+                )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503, detail=f"MCP connection failed: {exc}"
+        ) from exc
+
+
+async def run_generate_loop(
+    request: AgentGenerateRequest,
+    qdrant: AsyncQdrantClient,
+    ollama: httpx.AsyncClient,
+    settings: Settings,
+) -> AgentGenerateResponse:
+    search_result = await hybrid_search(
+        query=request.task,
+        version=request.version,
+        limit=request.limit,
+        qdrant=qdrant,
+        ollama=ollama,
+        embedding_model=settings.embedding_model,
+        rerank=request.rerank,
+    )
+
+    token_budget = settings.ollama_context_window - 1024
+    context_block = build_context_block(search_result.results, token_budget)
+
+    cap = (
+        request.max_iterations
+        if request.max_iterations is not None
+        else settings.max_agent_iterations
+    )
+
+    try:
+        async with sse_client(settings.mcp_server_url) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                tools_result = await session.list_tools()
+                ollama_tools = _mcp_tools_to_ollama(tools_result.tools)
+
+                messages = _build_rag_messages(request.task, context_block)
+                iteration_logs: list[IterationLog] = []
+                last_success_iteration: int | None = None
+                last_success_output: str | None = None
+                last_error_output: str | None = None
+
+                for i in range(1, cap + 1):
+                    try:
+                        response = await ollama.post(
+                            "/api/chat",
+                            json={
+                                "model": settings.generation_model,
+                                "messages": messages,
+                                "tools": ollama_tools,
+                                "stream": False,
+                                "options": {"num_ctx": settings.ollama_context_window},
+                            },
+                        )
+                        response.raise_for_status()
+                    except httpx.HTTPStatusError as exc:
+                        raise HTTPException(
+                            status_code=503, detail=f"Model call failed: {exc}"
+                        )
+
+                    data = response.json()
+                    message = data["message"]
+                    tool_calls = message.get("tool_calls") or []
+
+                    if not tool_calls:
+                        return AgentGenerateResponse(
+                            script=message.get("content", "") or None,
+                            blender_output=last_success_output,
+                            winning_iteration=last_success_iteration,
+                            last_error=None,
+                            iterations=iteration_logs,
+                            iteration_limit_reached=False,
+                            total_iterations=i,
+                        )
+
+                    tool_call = tool_calls[0]
+                    tool_name: str = tool_call["function"]["name"]
+                    raw_args: Any = tool_call["function"]["arguments"]
+                    args: dict[str, Any] = (
+                        json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                    )
+
+                    try:
+                        call_result = await session.call_tool(tool_name, arguments=args)
+                        result_text: str = (
+                            getattr(call_result.content[0], "text", "")
+                            if call_result.content
+                            else ""
+                        )
+                        status = _extract_tool_status(tool_name, result_text)
+                    except Exception as exc:
+                        result_text = f"MCP transport error calling {tool_name}: {exc}"
+                        status = "error"
+
+                    if tool_name == "execute_bpy":
+                        bpy_output = _extract_bpy_output(result_text)
+                        if status == "success":
+                            last_success_iteration = i
+                            last_success_output = bpy_output
+                        else:
+                            last_error_output = bpy_output
+
+                    if status == "error":
+                        logger.warning(
+                            "agent iteration=%d tool=%s arguments=%r"
+                            " status=%s detail=%r",
+                            i,
+                            tool_name,
+                            args,
+                            status,
+                            result_text[:200],
+                        )
+                    else:
+                        logger.info(
+                            "agent iteration=%d tool=%s arguments=%r status=%s",
+                            i,
+                            tool_name,
+                            args,
+                            status,
+                        )
+
+                    iteration_logs.append(
+                        IterationLog(
+                            iteration=i,
+                            tool=tool_name,
+                            arguments=args,
+                            status=status,
+                        )
+                    )
+
+                    messages.append(
+                        {
+                            "role": "assistant",
+                            "content": message.get("content", ""),
+                            "tool_calls": tool_calls,
+                        }
+                    )
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "content": _format_tool_content(status, result_text),
+                            "name": tool_name,
+                        }
+                    )
+
+                return AgentGenerateResponse(
+                    script=None,
+                    blender_output=None,
+                    winning_iteration=None,
+                    last_error=last_error_output,
                     iterations=iteration_logs,
                     iteration_limit_reached=True,
                     total_iterations=cap,
