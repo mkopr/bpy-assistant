@@ -11,7 +11,14 @@ eval/golden/*.yaml          fixed task set (US-42)
 scripts/validate_golden.py  schema validation (make eval-golden-check)
         │
         ▼
-eval results (US-43+)       per-task pass/fail written to eval/results/
+scripts/eval_run.py         executable script evaluation (make eval-run, US-43)
+        │
+        ▼
+scripts/eval_hallucination.py  hallucination check (make eval-hallucination, US-44)
+        │                      static analysis; reads introspected_chunks.json
+        │                      reports unknown bpy.ops/types/props/utils symbols
+        ▼
+eval results                per-task verdicts and summary written to eval/results/
 ```
 
 All evaluation outputs go to `eval/results/` (created by each tool that writes results; not tracked in git by default). The golden set itself is tracked in git.
@@ -34,9 +41,9 @@ Schema documented in `docs/eval/GOLDEN_SET.md`. Validated by `scripts/validate_g
 
 A configurable per-task timeout (default 60 s) prevents a hung script from blocking the full suite. Per-task results are written to `eval/results/run_YYYYMMDD_HHMMSS/task_NNN.json`; a `summary.json` aggregates pass rate and per-difficulty breakdown. Make target: `make eval-run`. Running against the unmodified golden set produces 100% pass, establishing the baseline before any generated scripts are tested.
 
-### Hallucination Check (US-44 — planned)
+### Hallucination Check (US-44 — complete)
 
-Parses generated scripts statically, collects every `bpy.*` symbol referenced, and checks each one against the Qdrant knowledge base index. Reports symbols that appear in generated output but are not found in the index. Helps detect confabulated API calls. Make target: `make eval-hallucination` (planned).
+Static analysis; no Blender process launched. Reads `introspected_chunks.json` built by `make introspect` and parses each reference script with the Python `ast` module. Every dotted `bpy.*` reference in the `bpy.ops`, `bpy.types`, `bpy.props`, or `bpy.utils` namespace is looked up in the symbol index. Symbols absent from the index are reported as hallucinations with symbol name and source line. The `bpy.data` and `bpy.context` namespaces are excluded because they are runtime attribute bags not walked by the introspector. Runs in under five seconds per script with no network calls. Make target: `make eval-hallucination`. Running against the unmodified golden reference scripts produces zero hallucinations, confirming index and checker consistency.
 
 ### RAGAS Metrics (US-45 — planned)
 

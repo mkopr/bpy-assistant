@@ -9,8 +9,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
+from scripts.eval_hallucination import check_script, load_symbol_index
 from scripts.validate_golden import collect_task_files, validate_task_file
 
 GOLDEN_DIR = Path(__file__).parent.parent.parent / "eval" / "golden"
@@ -91,3 +93,34 @@ def test_each_task_reference_script_contains_sys_exit() -> None:
         assert isinstance(script, str) and "sys.exit(0)" in script, (
             f"Task {task.get('id')} reference_script missing sys.exit(0)"
         )
+
+
+_INDEX_FILE = Path(__file__).parent.parent.parent / "introspected_chunks.json"
+
+
+@pytest.mark.skipif(
+    not _INDEX_FILE.exists(),
+    reason="introspected_chunks.json not built; run make introspect",
+)
+def test_golden_scripts_produce_zero_hallucinations() -> None:
+    symbol_index = load_symbol_index(_INDEX_FILE)
+    task_paths = collect_task_files(GOLDEN_DIR)
+    all_hallucinations: list[str] = []
+    for path in task_paths:
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if not isinstance(data, dict):
+            continue
+        task_id = str(data.get("id", path.stem))
+        source = data.get("reference_script", "")
+        if not isinstance(source, str):
+            continue
+        verdict = check_script(task_id, source, symbol_index)
+        for h in verdict.hallucinations:
+            all_hallucinations.append(f"{h.task_id} line {h.line}: {h.symbol}")
+    assert len(all_hallucinations) == 0, (
+        "Hallucinated symbols found in golden scripts:\n"
+        + "\n".join(f"  {entry}" for entry in all_hallucinations)
+    )
