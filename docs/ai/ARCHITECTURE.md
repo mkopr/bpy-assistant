@@ -468,5 +468,55 @@ tool invocation.
 and descriptions, and invokes `execute_bpy` with `print("hello")` to confirm end-to-end
 execution parity.
 
-US-39 will import `mcp_tools_session` from this module to bind tools to the LangGraph
+US-39 imports `mcp_tools_session` from this module to bind tools to the LangGraph
 tool-dispatch node.
+
+### US-39: LangGraph write-run-fix graph (POST /api/v1/agent/graph-run)
+
+US-39 adds `app/agent/graph.py`, which re-implements the Phase 3 write-run-fix loop as a
+LangGraph `StateGraph`. The graph exposes two named nodes and two conditional routing functions:
+
+**Graph state (`GraphState` TypedDict):**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `messages` | `Annotated[list[Any], add_messages]` | Accumulated message history; `add_messages` reducer appends on each update |
+| `iteration_count` | `int` | Number of completed tool dispatches (0 at entry) |
+| `iteration_cap` | `int` | Maximum allowed dispatches for this request |
+| `iteration_logs` | `list[dict[str, Any]]` | Serialised `IterationLog` entries, one per dispatch |
+| `success_flag` | `bool` | True once `execute_bpy` returns `"success"` in any iteration |
+| `iteration_limit_reached` | `bool` | True when `iteration_count >= iteration_cap` |
+
+**Nodes:**
+
+- `model_call` — calls `ChatOllama.ainvoke` with the current message history. Logs
+  `node=model_call iteration=N messages_in_context=M` at INFO level on every invocation.
+- `tool_dispatch` — extracts the first tool call from the last AIMessage, calls the tool via
+  its LangChain `BaseTool.ainvoke`, appends a `ToolMessage` (with `[TOOL ERROR]\n` prefix on
+  error), and updates `iteration_count`, `iteration_logs`, `success_flag`, and
+  `iteration_limit_reached`. Logs `node=tool_dispatch iteration=N tool=NAME status=S` at INFO
+  (success/ok) or WARNING (error).
+
+**Conditional edges:**
+
+- After `model_call`: if `last_message` is an `AIMessage` with `tool_calls` → `tool_dispatch`;
+  otherwise → `END` (final answer reached).
+- After `tool_dispatch`: if `iteration_limit_reached` → `END`; otherwise → `model_call`.
+
+**`run_graph_loop(request, settings)`** builds the graph per-request inside
+`async with mcp_tools_session(url)`, constructs the `ChatOllama` model, invokes
+`graph.ainvoke(initial_state)`, and maps the final graph state to `AgentRunResponse`. Uses
+the same `MAX_AGENT_ITERATIONS` cap and `MCP_SERVER_URL` as the Phase 3 hand-rolled loop.
+
+**ChatOllama per-request note:** `ChatOllama` is a LangChain wrapper that manages its own HTTP
+connection internally — it does not hold a persistent pool like `httpx.AsyncClient`. Creating
+it per-request (inside `run_graph_loop`) is therefore acceptable and does not violate the
+lifespan DI rule in `CLAUDE.md`; it is the idiomatic LangChain pattern for wrapper models.
+
+The endpoint `POST /api/v1/agent/graph-run` accepts `AgentRunRequest` and returns
+`AgentRunResponse` — the same input/output contract as `POST /api/v1/agent/run`. Both
+implementations run in parallel during Phase 4 for behaviour parity testing (US-40).
+
+Every iteration produces exactly two log lines readable without inspecting the response:
+`node=model_call iteration=N messages_in_context=M` and
+`node=tool_dispatch iteration=N tool=NAME status=S`.

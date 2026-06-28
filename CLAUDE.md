@@ -160,6 +160,19 @@ Returns: `{"script": "...", "blender_output": "...", "winning_iteration": 2,
 "last_error": null, "iterations": [...], "iteration_limit_reached": false,
 "total_iterations": 3}`.
 
+`POST /api/v1/agent/graph-run` returns JSON (`AgentRunResponse`). Re-implements the
+write-run-fix loop as a LangGraph `StateGraph` with named nodes (`model_call`,
+`tool_dispatch`) and explicit typed state (`GraphState`). Accepts the same input contract as
+`/agent/run`: `{"steps": ["1. ...", "2. ..."], "max_iterations": 10}` (`max_iterations` is
+optional, defaults to `MAX_AGENT_ITERATIONS`). Returns the same response shape:
+`{"answer": "...", "iterations": [...], "iteration_limit_reached": false, "total_iterations": 3}`.
+MCP server must be running (`make mcp-server`) before invoking. Uses `ChatOllama` (from
+`langchain-ollama`) instead of raw `httpx` calls to Ollama. `ChatOllama` is constructed
+per-request inside `run_graph_loop` — this is intentional and correct for LangChain wrapper
+models that manage their own HTTP connection. Every graph iteration emits exactly two log
+lines: `node=model_call iteration=N messages_in_context=M` and
+`node=tool_dispatch iteration=N tool=NAME status=S`.
+
 ## Personal overrides
 
 Local overrides (API keys, personal preferences) go in a gitignored local file or an

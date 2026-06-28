@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from qdrant_client import AsyncQdrantClient
 
+from app.agent.graph import run_graph_loop
 from app.agent.loop import run_agent_loop, run_generate_loop
 from app.agent.schemas import (
     AgentGenerateRequest,
@@ -62,3 +63,11 @@ async def agent_generate(
     return await run_generate_loop(
         request=body, qdrant=qdrant, ollama=ollama, settings=settings
     )
+
+
+@router.post("/agent/graph-run")
+async def agent_graph_run(
+    body: AgentRunRequest,
+    settings: Settings = Depends(get_settings),
+) -> AgentRunResponse:
+    return await run_graph_loop(request=body, settings=settings)
