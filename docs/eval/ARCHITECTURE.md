@@ -24,9 +24,15 @@ Fixed YAML task files in `eval/golden/`, one file per task. Each file contains t
 
 Schema documented in `docs/eval/GOLDEN_SET.md`. Validated by `scripts/validate_golden.py` via `make eval-golden-check`. Unit tests in `tests/unit/test_validate_golden.py` and `tests/unit/test_golden_tasks.py`.
 
-### Executable Script Evaluation (US-43 — planned)
+### Executable Script Evaluation (US-43 — complete)
 
-Iterates all golden tasks via `collect_task_files`, extracts `reference_script` from each YAML, writes it to a temp file, and calls `execute_bpy` (or `blender --background --python` directly) to run it in headless Blender. Checks for `GOLDEN_OK` in stdout and exit code 0. Writes structured pass/fail results to `eval/results/`. Make target: `make eval-run` (planned).
+`scripts/eval_run.py` iterates all golden tasks via `collect_task_files`, extracts `reference_script` from each YAML, writes it to a temp file, and runs `blender --background --python <tempfile>` directly (bypassing the MCP inner-script wrapper for simplicity). Classifies each result as one of three states:
+
+- **pass** — exit code 0 **and** `GOLDEN_OK` appears in combined stdout+stderr.
+- **fail** — non-zero exit **and** `AssertionError` appears in combined output (the assertion check ran but the condition was false).
+- **error** — any other non-zero exit (syntax error, Blender crash, unhandled exception) or subprocess timeout.
+
+A configurable per-task timeout (default 60 s) prevents a hung script from blocking the full suite. Per-task results are written to `eval/results/run_YYYYMMDD_HHMMSS/task_NNN.json`; a `summary.json` aggregates pass rate and per-difficulty breakdown. Make target: `make eval-run`. Running against the unmodified golden set produces 100% pass, establishing the baseline before any generated scripts are tested.
 
 ### Hallucination Check (US-44 — planned)
 
@@ -53,7 +59,7 @@ eval/
       summary.json
 ```
 
-Each per-task result JSON contains at minimum: `task_id`, `status` (`pass` or `fail`), `stdout` excerpt, `exit_code`, and `duration_ms`. The summary JSON aggregates pass rate and per-difficulty breakdown.
+Each per-task result JSON contains: `task_id`, `title`, `difficulty`, `status` (`pass`, `fail`, or `error`), `stdout` excerpt, `stderr` excerpt, `exit_code`, `duration_ms`, `exception_message` (short error summary for non-pass tasks), and `assertions` (from the YAML). The summary JSON aggregates pass rate and per-difficulty breakdown.
 
 ## Relationship to Existing Infrastructure
 

@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs logs-tail worker mcp-server blender-check test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect index eval-rerank eval-golden-check benchmark-retrieval benchmark-ingestion parity-test tradeoffs lint format typecheck ci clean
+.PHONY: help install up down logs logs-tail worker mcp-server blender-check test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect index eval-rerank eval-golden-check eval-run benchmark-retrieval benchmark-ingestion parity-test tradeoffs lint format typecheck ci clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -98,6 +98,9 @@ eval-rerank: ## Compare pre- and post-rerank top-5 for 5 fixed queries (stack mu
 
 eval-golden-check: ## Validate all golden task files in eval/golden/; exits non-zero if any task is malformed
 	uv run python scripts/validate_golden.py
+
+eval-run: ## Run executable script evaluator against all golden tasks; write pass/fail/error results to eval/results/
+	uv run python scripts/eval_run.py
 
 benchmark-retrieval: ## Compare sequential vs concurrent retrieval latency (stack + index required)
 	QDRANT_URL=http://localhost:6333 OLLAMA_BASE_URL=http://localhost:11434 PYTHONPATH=. uv run python scripts/benchmark_retrieval.py

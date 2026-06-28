@@ -39,6 +39,7 @@ All entry points are make targets — never run tools directly.
 | `make parity-test` | Run behavior parity test comparing /agent/run (Phase 3) and /agent/graph-run (Phase 4); stack and MCP server must be running |
 | `make tradeoffs`   | Run parity test then print path to docs/ai/PHASE4_TRADEOFFS_.md (stack + MCP server required) |
 | `make eval-golden-check` | Validate all golden task files in eval/golden/; exits non-zero if any task is malformed |
+| `make eval-run` | Run executable script evaluator against all golden tasks; write pass/fail/error results to eval/results/ |
 
 ## Rules
 
