@@ -3,6 +3,7 @@
 ## Stack
 
 - **Runtime**: Python 3.13, FastAPI, uvicorn[standard], httpx, qdrant-client, pydantic-settings
+- **Phase 4**: langgraph (>=1.2.6,<1.3.0), langchain-mcp-adapters (>=0.3.0,<0.4.0), langchain-ollama (>=1.1.0,<1.2.0) — LangGraph framework layer for graph-based agent loop. Versions pinned to the resolved minor to protect StateGraph compile() and ChatOllama interfaces used in US-39.
 - **Dev**: ruff (py313, line-length 88, E/F/I/UP), mypy (strict), pytest, pytest-asyncio, pytest-cov
 
 ## Commands

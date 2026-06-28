@@ -398,3 +398,51 @@ effect on throughput. Ensure the Ollama Docker service has `deploy.resources.res
 configured (see `docker-compose.yml`).
 
 To reproduce: `make benchmark-ingestion` (stack must be running, `chunks.json` present).
+
+## Phase 4 framework layer (LangGraph)
+
+Phase 4 re-implements the Phase 3 hand-rolled write-run-fix loop (`app/agent/loop.py`,
+`POST /api/v1/agent/run`) as a LangGraph `StateGraph` with named nodes, explicit typed state,
+and conditional edges. The hand-rolled loop is **not removed** — both implementations run in
+parallel during Phase 4 for behaviour parity testing (US-40). The LangGraph graph will be
+exposed at a new endpoint `POST /api/v1/agent/graph/run` (added in US-39); existing endpoints
+are not modified.
+
+### Installed packages (US-37)
+
+| Package                    | Resolved version | Constraint in pyproject.toml |
+|----------------------------|-----------------|------------------------------|
+| `langgraph`                | 1.2.6           | `>=1.2.6,<1.3.0`             |
+| `langchain-mcp-adapters`   | 0.3.0           | `>=0.3.0,<0.4.0`             |
+| `langchain-ollama`         | 1.1.0           | `>=1.1.0,<1.2.0`             |
+
+Versions are pinned to the resolved minor to protect the `StateGraph.compile()` and
+`ChatOllama` interfaces used in US-39. Patch releases within each minor are allowed.
+
+### Relationship to the existing MCP server
+
+LangGraph nodes will connect to the same standalone MCP server (`make mcp-server`, port 3000)
+using `langchain-mcp-adapters`. The adapter calls `list_tools` on the MCP `ClientSession` and
+wraps each MCP tool as a LangChain `BaseTool` object with the same name, description, and JSON
+Schema parameters. No changes are made to `app/mcp/server.py`; the tools `execute_bpy`,
+`introspect_api`, and `get_scene_state` are reused without duplication.
+
+### Relationship to FastAPI
+
+The LangGraph graph will be exposed as a new FastAPI endpoint at
+`POST /api/v1/agent/graph/run` added in US-39. It will live in the `agent/` domain package
+alongside the existing hand-rolled loop. No existing routes or schemas are modified.
+
+### Relationship to Ollama
+
+`ChatOllama` from `langchain-ollama` replaces the direct `httpx` calls to Ollama `/api/chat`
+that the hand-rolled loop uses. It wraps the same Ollama service at `OLLAMA_BASE_URL`, keeping
+the same model (`qwen2.5-coder:7b`) and context window constraints.
+
+### US-37 scope
+
+US-37 only installs and validates the dependency layer. A minimal single-node echo graph is
+compiled and invoked in `scripts/verify_langgraph.py` and in six unit tests in
+`tests/unit/test_langgraph_env.py`. No FastAPI routes, no MCP connections, and no Ollama calls
+are added in this story. Graph logic (model-call node, tool-dispatch node, conditional loop
+edge) arrives in US-38 and US-39.

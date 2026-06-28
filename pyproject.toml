@@ -12,6 +12,16 @@ dependencies = [
     "rank-bm25>=0.2.2",
     "arq>=0.26",
     "mcp",
+    # Phase 4 — LangGraph framework layer (US-37)
+    # langgraph: pinned to resolved minor for stable StateGraph/CompiledGraph API;
+    #   next minor may change streaming and checkpoint interfaces used in US-39
+    "langgraph>=1.2.6,<1.3.0",
+    # langchain-mcp-adapters: bridges LangChain BaseTool interface to the project's
+    #   MCP SSE server; pinned to match langchain-core version pulled by langgraph
+    "langchain-mcp-adapters>=0.3.0,<0.4.0",
+    # langchain-ollama: ChatOllama wraps Ollama /api/chat for LangGraph model nodes;
+    #   pinned to match langchain-core ABI from the same resolution
+    "langchain-ollama>=1.1.0,<1.2.0",
 ]
 
 [project.optional-dependencies]
