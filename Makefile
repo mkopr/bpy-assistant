@@ -2,7 +2,7 @@ VENV := .venv
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs logs-tail worker mcp-server blender-check test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect index eval-rerank eval-golden-check eval-run eval-hallucination eval-ragas eval-all eval-combine benchmark-retrieval benchmark-ingestion parity-test tradeoffs lint format typecheck ci clean
+.PHONY: help install up down logs logs-tail worker mcp-server blender-check test-unit test-integration test pull-models smoke-embed smoke-gen smoke inventory normalize classify enrich chunk introspect index eval-rerank eval-golden-check eval-run eval-hallucination eval-ragas eval-all eval-combine benchmark-retrieval benchmark-ingestion parity-test tradeoffs e2e lint format typecheck ci clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -113,6 +113,9 @@ eval-all: ## Run executable checks, hallucination checks, and ragas in sequence;
 	@$(MAKE) eval-hallucination
 	@$(MAKE) eval-ragas
 	@uv run python scripts/eval_combine.py
+
+e2e: ## Full-stack end-to-end validation: starts services, builds index, runs smoke queries, tears down (Blender must be configured; Phase 5 acceptance gate)
+	uv run python scripts/e2e.py
 
 benchmark-retrieval: ## Compare sequential vs concurrent retrieval latency (stack + index required)
 	QDRANT_URL=http://localhost:6333 OLLAMA_BASE_URL=http://localhost:11434 PYTHONPATH=. uv run python scripts/benchmark_retrieval.py

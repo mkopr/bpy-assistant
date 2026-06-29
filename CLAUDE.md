@@ -43,6 +43,7 @@ All entry points are make targets — never run tools directly.
 | `make eval-hallucination` | Check bpy.* symbol hallucinations in golden task reference scripts against introspected_chunks.json |
 | `make eval-ragas` | Run ragas context recall / faithfulness / response relevancy metrics over golden tasks; write eval/results/ragas_<timestamp>/ (Qdrant + Ollama + index required) |
 | `make eval-all`   | Run eval-run, eval-hallucination, and eval-ragas in sequence; write combined summary to eval/results/ |
+| `make e2e`        | Full-stack end-to-end validation: starts services, builds index, submits each golden task to POST /api/v1/agent/generate, runs hallucination check and headless Blender on the generated script, tears down; **Phase 5 acceptance gate** |
 
 ## Rules
 
@@ -183,6 +184,8 @@ per-request inside `run_graph_loop` — this is intentional and correct for Lang
 models that manage their own HTTP connection. Every graph iteration emits exactly two log
 lines: `node=model_call iteration=N messages_in_context=M` and
 `node=tool_dispatch iteration=N tool=NAME status=S`.
+
+**Phase 5 acceptance gate**: `make e2e` is the final validation step for Phase 5. It runs the full round-trip with no mocks: starts all Docker services, builds the Qdrant index, submits each golden task to `POST /api/v1/agent/generate`, checks the generated script for hallucinations and headless Blender executability, writes `eval/results/e2e_<timestamp>.json`, and tears down. Blender must be configured (`BLENDER_BIN` in `.env` or in `PATH`). All services must be cold before running — `make e2e` starts and stops them itself.
 
 ## Personal overrides
 

@@ -63,9 +63,42 @@ Static analysis; no Blender process launched. Reads `introspected_chunks.json` b
 
 Per-task results are written to `eval/results/ragas_YYYYMMDD_HHMMSS/task_NNN.json`; `summary.json` contains mean scores and a diagnostic split. Each task is classified as one of: `pass`, `retrieval_gap`, `generation_error`, or `both_gaps` based on whether scores fall below the 0.5 threshold. Metric interpretation documented in `docs/eval/RAGAS_METRICS.md`. Make target: `make eval-ragas`. Requires Qdrant + Ollama running and the index built (`make index`).
 
-### Full-Stack End-to-End (US-46 — planned)
+### Full-Stack End-to-End (US-46 — complete)
 
-`make e2e` runs a complete round-trip through all Docker services — POST to `/api/v1/agent/generate`, confirm `GOLDEN_OK` in the returned `blender_output` field — using a fixed set of smoke queries derived from the golden tasks. Requires the full stack running (`make up`).
+`scripts/e2e.py` orchestrates the full-stack acceptance gate via `make e2e`. It starts all Docker services, waits for health checks, builds the Qdrant index, submits each golden task as a smoke query to `POST /api/v1/agent/generate`, and verifies the generated script through two independent checks before tearing down all containers.
+
+**Complete pipeline:**
+
+```
+make e2e
+  │
+  ├─ docker compose up -d + health poll
+  ├─ uv run python scripts/index.py  (drop-and-recreate, localhost URLs)
+  │
+  └─ for each task in eval/golden/*.yaml:
+       │
+       ├─ POST /api/v1/agent/generate
+       │     hybrid_search(Qdrant) + generate(Ollama) + execute_bpy(Blender/MCP)
+       │     → AgentGenerateResponse { script, blender_output, ... }
+       │
+       ├─ hallucination check
+       │     check_script(task_id, script, symbol_index)  [scripts/eval_hallucination.py]
+       │     static AST walk against introspected_chunks.json
+       │
+       └─ headless Blender execution
+             run_task({...task_data, reference_script: script}, blender, timeout)
+             [scripts/eval_run.py]
+             looks for GOLDEN_OK in combined stdout+stderr
+             → SmokeQueryResult { status, failure_stage, hallucination_count, blender_status }
+  │
+  ├─ write eval/results/e2e_<timestamp>.json
+  ├─ docker compose down --remove-orphans
+  └─ exit non-zero + print FAILED QUERIES summary if any status != "pass"
+```
+
+Result fields per task: `task_id`, `title`, `query`, `status` (pass/fail/error), `failure_stage` (generate/hallucination/blender/null), `failure_detail`, `blender_status`, `hallucination_count`, `generated_script_len`, `blender_output_len`.
+
+Detailed documentation in `docs/eval/E2E.md`. Unit tests (no services required) in `tests/unit/test_e2e.py`.
 
 ## eval-all Combined Output
 
