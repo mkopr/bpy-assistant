@@ -852,7 +852,7 @@ async def test_run_generate_loop_happy_path_winning_iteration_is_set() -> None:
             _make_settings(),
         )
 
-    assert result.script == "import bpy\n# script"
+    assert result.script == "pass"
     assert result.blender_output == "Blender ran OK"
     assert result.winning_iteration == 1
     assert result.iteration_limit_reached is False
@@ -965,7 +965,7 @@ async def test_run_generate_loop_empty_rag_results_proceeds_without_context() ->
             _make_settings(),
         )
 
-    assert result.script == "script"
+    assert result.script == "pass"
     assert result.iteration_limit_reached is False
 
 
@@ -1024,7 +1024,9 @@ def test_strip_markdown_fences_plain_code_unchanged() -> None:
 
 def test_strip_markdown_fences_python_fence() -> None:
     text = "```python\nimport bpy\nbpy.ops.mesh.primitive_cube_add()\n```"
-    assert _strip_markdown_fences(text) == "import bpy\nbpy.ops.mesh.primitive_cube_add()"
+    assert (
+        _strip_markdown_fences(text) == "import bpy\nbpy.ops.mesh.primitive_cube_add()"
+    )
 
 
 def test_strip_markdown_fences_no_language_tag() -> None:
@@ -1047,22 +1049,26 @@ def test_strip_markdown_fences_no_closing_fence_extracts_partial_block() -> None
 
 
 @pytest.mark.asyncio
-async def test_run_generate_loop_strips_markdown_fences_from_script() -> None:
+async def test_run_generate_loop_script_is_executed_code_not_prose_answer() -> None:
+    """BUG14: script must be the code actually executed in Blender, not prose."""
     session = _make_session()
+    executed_code = (
+        "bpy.ops.mesh.primitive_cube_add(size=2.0, location=(0.0, 0.0, 0.0))"
+    )
     session.call_tool = AsyncMock(
         return_value=_make_tool_call_result('{"status":"success","output":"OK"}')
     )
-    tc = {"function": {"name": "execute_bpy", "arguments": {"code": "pass"}}}
-    ollama = MagicMock()
-    fenced = (
-        "Here is the script:\n\n"
-        "```python\nimport bpy\nbpy.ops.mesh.primitive_cube_add()\n```\n\n"
-        "This adds a cube."
+    tc = {"function": {"name": "execute_bpy", "arguments": {"code": executed_code}}}
+    prose_answer = (
+        "Here is a red cube script:\n\n"
+        "```python\nimport bpy\n# Different — never executed\n"
+        "bpy.ops.mesh.primitive_cube_add()\n```"
     )
+    ollama = MagicMock()
     ollama.post = AsyncMock(
         side_effect=[
             _make_ollama_response(tool_calls=[tc]),
-            _make_ollama_response(content=fenced, tool_calls=[]),
+            _make_ollama_response(content=prose_answer, tool_calls=[]),
         ]
     )
     mock_sse, mock_cs = _make_mcp_patches(session)
@@ -1076,28 +1082,30 @@ async def test_run_generate_loop_strips_markdown_fences_from_script() -> None:
         ),
     ):
         result = await run_generate_loop(
-            AgentGenerateRequest(task="add a cube", version=BLENDER_VERSION),
+            AgentGenerateRequest(task="add a red cube", version=BLENDER_VERSION),
             MagicMock(),
             ollama,
             _make_settings(),
         )
 
-    assert result.script == "import bpy\nbpy.ops.mesh.primitive_cube_add()"
+    assert result.script == executed_code
+    assert result.winning_iteration == 1
 
 
 @pytest.mark.asyncio
-async def test_run_generate_loop_clean_python_script_unchanged() -> None:
+async def test_run_generate_loop_script_is_executed_code_when_prose_matches() -> None:
+    """Script is the executed code arg even when prose also contains valid code."""
     session = _make_session()
+    executed_code = "import bpy\nbpy.ops.mesh.primitive_cube_add()"
     session.call_tool = AsyncMock(
         return_value=_make_tool_call_result('{"status":"success","output":"OK"}')
     )
-    tc = {"function": {"name": "execute_bpy", "arguments": {"code": "pass"}}}
+    tc = {"function": {"name": "execute_bpy", "arguments": {"code": executed_code}}}
     ollama = MagicMock()
-    clean = "import bpy\nbpy.ops.mesh.primitive_cube_add()"
     ollama.post = AsyncMock(
         side_effect=[
             _make_ollama_response(tool_calls=[tc]),
-            _make_ollama_response(content=clean, tool_calls=[]),
+            _make_ollama_response(content=executed_code, tool_calls=[]),
         ]
     )
     mock_sse, mock_cs = _make_mcp_patches(session)
@@ -1117,4 +1125,4 @@ async def test_run_generate_loop_clean_python_script_unchanged() -> None:
             _make_settings(),
         )
 
-    assert result.script == clean
+    assert result.script == executed_code

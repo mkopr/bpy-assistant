@@ -346,6 +346,7 @@ async def run_generate_loop(
                 iteration_logs: list[IterationLog] = []
                 last_success_iteration: int | None = None
                 last_success_output: str | None = None
+                last_success_code: str | None = None
                 last_error_output: str | None = None
 
                 for i in range(1, cap + 1):
@@ -381,9 +382,8 @@ async def run_generate_loop(
                             tool_calls = [fallback]
 
                     if not tool_calls:
-                        raw = message.get("content", "") or ""
                         return AgentGenerateResponse(
-                            script=_strip_markdown_fences(raw) or None,
+                            script=last_success_code,
                             blender_output=last_success_output,
                             winning_iteration=last_success_iteration,
                             last_error=None,
@@ -416,6 +416,7 @@ async def run_generate_loop(
                         if status == "success":
                             last_success_iteration = i
                             last_success_output = bpy_output
+                            last_success_code = args.get("code", "")
                         else:
                             last_error_output = bpy_output
 
