@@ -49,8 +49,8 @@ _GENERATE_SYSTEM_PROMPT = (
     "inspect the current scene objects and materials. "
     "Write a script, execute it, read any errors, and fix them. "
     "When execute_bpy returns a success status and you are satisfied the script "
-    "is correct, provide your final answer as the complete Python script with "
-    "no further tool calls."
+    "is correct, output ONLY the raw Python source code with no markdown fences, "
+    "no prose, no explanation — just the script itself."
 )
 
 
@@ -64,6 +64,25 @@ def _build_rag_messages(task: str, context_block: str) -> list[dict[str, Any]]:
             ),
         },
     ]
+
+
+def _strip_markdown_fences(text: str) -> str:
+    """Extract code from a ```python ... ``` block, or strip leading/trailing prose."""
+    stripped = text.strip()
+    if "```" not in stripped:
+        return stripped
+    lines = stripped.splitlines()
+    in_block = False
+    code_lines: list[str] = []
+    for line in lines:
+        if line.strip().startswith("```") and not in_block:
+            in_block = True
+            continue
+        if line.strip() == "```" and in_block:
+            break
+        if in_block:
+            code_lines.append(line)
+    return "\n".join(code_lines).strip() if code_lines else stripped
 
 
 def _extract_bpy_output(result_text: str) -> str:
@@ -362,8 +381,9 @@ async def run_generate_loop(
                             tool_calls = [fallback]
 
                     if not tool_calls:
+                        raw = message.get("content", "") or ""
                         return AgentGenerateResponse(
-                            script=message.get("content", "") or None,
+                            script=_strip_markdown_fences(raw) or None,
                             blender_output=last_success_output,
                             winning_iteration=last_success_iteration,
                             last_error=None,

@@ -14,6 +14,7 @@ from app.agent.loop import (
     _extract_tool_status,
     _format_tool_content,
     _mcp_tools_to_ollama,
+    _strip_markdown_fences,
     _try_parse_content_tool_call,
     run_agent_loop,
     run_generate_loop,
@@ -1011,3 +1012,109 @@ async def test_run_generate_loop_rag_collection_missing_raises_404() -> None:
             )
 
     assert exc_info.value.status_code == 404
+
+
+# ── _strip_markdown_fences ───────────────────────────────────────────────────
+
+
+def test_strip_markdown_fences_plain_code_unchanged() -> None:
+    code = "import bpy\nbpy.ops.mesh.primitive_cube_add()"
+    assert _strip_markdown_fences(code) == code
+
+
+def test_strip_markdown_fences_python_fence() -> None:
+    text = "```python\nimport bpy\nbpy.ops.mesh.primitive_cube_add()\n```"
+    assert _strip_markdown_fences(text) == "import bpy\nbpy.ops.mesh.primitive_cube_add()"
+
+
+def test_strip_markdown_fences_no_language_tag() -> None:
+    text = "```\nimport bpy\n```"
+    assert _strip_markdown_fences(text) == "import bpy"
+
+
+def test_strip_markdown_fences_prose_around_block() -> None:
+    text = "Here is the script:\n\n```python\nimport bpy\n```\n\nThis adds a cube."
+    assert _strip_markdown_fences(text) == "import bpy"
+
+
+def test_strip_markdown_fences_empty_string() -> None:
+    assert _strip_markdown_fences("") == ""
+
+
+def test_strip_markdown_fences_no_closing_fence_extracts_partial_block() -> None:
+    text = "```python\nimport bpy"
+    assert _strip_markdown_fences(text) == "import bpy"
+
+
+@pytest.mark.asyncio
+async def test_run_generate_loop_strips_markdown_fences_from_script() -> None:
+    session = _make_session()
+    session.call_tool = AsyncMock(
+        return_value=_make_tool_call_result('{"status":"success","output":"OK"}')
+    )
+    tc = {"function": {"name": "execute_bpy", "arguments": {"code": "pass"}}}
+    ollama = MagicMock()
+    fenced = (
+        "Here is the script:\n\n"
+        "```python\nimport bpy\nbpy.ops.mesh.primitive_cube_add()\n```\n\n"
+        "This adds a cube."
+    )
+    ollama.post = AsyncMock(
+        side_effect=[
+            _make_ollama_response(tool_calls=[tc]),
+            _make_ollama_response(content=fenced, tool_calls=[]),
+        ]
+    )
+    mock_sse, mock_cs = _make_mcp_patches(session)
+    with (
+        patch("app.agent.loop.sse_client", mock_sse),
+        patch("app.agent.loop.ClientSession", mock_cs),
+        patch(
+            "app.agent.loop.hybrid_search",
+            new_callable=AsyncMock,
+            return_value=_make_search_response(),
+        ),
+    ):
+        result = await run_generate_loop(
+            AgentGenerateRequest(task="add a cube", version=BLENDER_VERSION),
+            MagicMock(),
+            ollama,
+            _make_settings(),
+        )
+
+    assert result.script == "import bpy\nbpy.ops.mesh.primitive_cube_add()"
+
+
+@pytest.mark.asyncio
+async def test_run_generate_loop_clean_python_script_unchanged() -> None:
+    session = _make_session()
+    session.call_tool = AsyncMock(
+        return_value=_make_tool_call_result('{"status":"success","output":"OK"}')
+    )
+    tc = {"function": {"name": "execute_bpy", "arguments": {"code": "pass"}}}
+    ollama = MagicMock()
+    clean = "import bpy\nbpy.ops.mesh.primitive_cube_add()"
+    ollama.post = AsyncMock(
+        side_effect=[
+            _make_ollama_response(tool_calls=[tc]),
+            _make_ollama_response(content=clean, tool_calls=[]),
+        ]
+    )
+    mock_sse, mock_cs = _make_mcp_patches(session)
+    with (
+        patch("app.agent.loop.sse_client", mock_sse),
+        patch("app.agent.loop.ClientSession", mock_cs),
+        patch(
+            "app.agent.loop.hybrid_search",
+            new_callable=AsyncMock,
+            return_value=_make_search_response(),
+        ),
+    ):
+        result = await run_generate_loop(
+            AgentGenerateRequest(task="add a cube", version=BLENDER_VERSION),
+            MagicMock(),
+            ollama,
+            _make_settings(),
+        )
+
+    assert result.script == clean
