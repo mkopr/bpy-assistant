@@ -47,11 +47,15 @@ services:
       start_period: 30s
 
   mcp:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile.mcp
     command: ["python", "-m", "app.mcp.server"]
     ports:
       - "3000:3000"
     env_file: .env
+    environment:
+      BLENDER_BIN: /opt/blender/blender
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/3000"]
       interval: 10s

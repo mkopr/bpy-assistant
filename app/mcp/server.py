@@ -5,6 +5,7 @@ import logging
 from typing import Any
 
 from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 
 from app.core.config import get_settings
 from app.mcp.blender import (
@@ -126,6 +127,9 @@ def main() -> None:
         )
     mcp.settings.host = settings.mcp_host
     mcp.settings.port = settings.mcp_port
+    mcp.settings.transport_security = TransportSecuritySettings(
+        enable_dns_rebinding_protection=False,
+    )
     logger.info(
         "MCP server ready -- accepting connections on %s:%d (SSE transport)",
         settings.mcp_host,

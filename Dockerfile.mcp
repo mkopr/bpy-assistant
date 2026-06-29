@@ -1,0 +1,60 @@
+FROM ghcr.io/astral-sh/uv:latest AS uv
+
+# Download and extract Blender — kept in a separate stage to avoid
+# polluting the final image with wget/xz-utils.
+FROM debian:bookworm-slim AS blender-fetch
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        wget xz-utils ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+ARG BLENDER_VERSION=5.1.2
+RUN wget -q \
+        "https://download.blender.org/release/Blender5.1/blender-${BLENDER_VERSION}-linux-x64.tar.xz" \
+        -O /tmp/blender.tar.xz \
+    && mkdir -p /opt/blender \
+    && tar -xf /tmp/blender.tar.xz -C /opt/blender --strip-components=1 \
+    && rm /tmp/blender.tar.xz
+
+# Final MCP image
+FROM python:3.13-slim
+
+COPY --from=uv /uv /usr/local/bin/uv
+
+# Blender 5.1 headless runtime dependencies (no X server needed for --background)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libglib2.0-0 \
+        libgomp1 \
+        libgl1 \
+        libglu1-mesa \
+        libxi6 \
+        libxrender1 \
+        libxkbcommon0 \
+        libsm6 \
+        libice6 \
+        libx11-6 \
+        libxext6 \
+        libdbus-1-3 \
+        libegl1 \
+        libxfixes3 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=blender-fetch /opt/blender /opt/blender
+ENV BLENDER_BIN=/opt/blender/blender
+
+WORKDIR /app
+
+COPY pyproject.toml uv.lock ./
+RUN uv sync --no-dev --frozen
+
+ENV PATH="/app/.venv/bin:$PATH"
+
+COPY app/ ./app/
+COPY scripts/_bpy_execute_inner.py \
+     scripts/_bpy_get_scene_state_inner.py \
+     scripts/_bpy_introspect_api_inner.py \
+     ./scripts/
+
+EXPOSE 3000
+
+CMD ["python", "-m", "app.mcp.server"]
