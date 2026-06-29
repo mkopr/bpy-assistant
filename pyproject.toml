@@ -25,6 +25,11 @@ dependencies = [
     # Phase 5 — evaluation pipeline (US-42)
     # pyyaml: loads golden task YAML files in scripts/validate_golden.py and unit tests
     "pyyaml>=6.0",
+    # Phase 5 — ragas retrieval/generation quality metrics (US-45)
+    # ragas 0.2.x: uses LangchainLLMWrapper + LangchainEmbeddingsWrapper for local
+    #   Ollama judging; pinned to resolved minor to protect EvaluationDataset /
+    #   SingleTurnSample / evaluate() API shape used in scripts/eval_ragas.py
+    "ragas>=0.2.6,<0.3.0",
 ]
 
 [project.optional-dependencies]

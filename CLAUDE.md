@@ -41,6 +41,8 @@ All entry points are make targets — never run tools directly.
 | `make eval-golden-check` | Validate all golden task files in eval/golden/; exits non-zero if any task is malformed |
 | `make eval-run` | Run executable script evaluator against all golden tasks; write pass/fail/error results to eval/results/ |
 | `make eval-hallucination` | Check bpy.* symbol hallucinations in golden task reference scripts against introspected_chunks.json |
+| `make eval-ragas` | Run ragas context recall / faithfulness / response relevancy metrics over golden tasks; write eval/results/ragas_<timestamp>/ (Qdrant + Ollama + index required) |
+| `make eval-all`   | Run eval-run, eval-hallucination, and eval-ragas in sequence; write combined summary to eval/results/ |
 
 ## Rules
 
@@ -135,6 +137,7 @@ Fields populated from environment variables have no Python-level default, so myp
 - docs/ai/PHASE4_TRADEOFFS_.md
 - docs/eval/GOLDEN_SET.md
 - docs/eval/ARCHITECTURE.md (eval pipeline overview)
+- docs/eval/RAGAS_METRICS.md (ragas metric interpretation and diagnostic split)
 
 ## Key routes
 
