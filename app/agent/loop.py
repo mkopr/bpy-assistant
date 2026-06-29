@@ -40,17 +40,23 @@ _AGENT_SYSTEM_PROMPT = (
 
 
 _GENERATE_SYSTEM_PROMPT = (
-    "Your goal is to produce a Python bpy script that executes in Blender "
-    "without errors. Use the documentation chunks provided in the user message "
-    "as your primary reference for accurate Blender API calls. "
-    "You have access to MCP tools: execute_bpy to run bpy code in a sandboxed "
-    "headless Blender instance, introspect_api to look up live bpy symbol "
-    "signatures for the installed Blender version, and get_scene_state to "
-    "inspect the current scene objects and materials. "
-    "Write a script, execute it, read any errors, and fix them. "
-    "When execute_bpy returns a success status and you are satisfied the script "
-    "is correct, output ONLY the raw Python source code with no markdown fences, "
-    "no prose, no explanation — just the script itself."
+    "You are a Blender Python scripting assistant. "
+    "Your task is to write a working Python script using the bpy module and "
+    "verify it executes successfully in Blender.\n\n"
+    "You have access to these MCP tools:\n"
+    "- execute_bpy(code: str) — executes a COMPLETE Python script in headless "
+    "Blender and returns JSON with 'status' ('success' or 'error') and 'output'.\n"
+    "- introspect_api(symbol: str) — looks up the signature of a bpy symbol.\n"
+    "- get_scene_state() — returns the current Blender scene contents.\n\n"
+    "CRITICAL: execute_bpy takes a complete Python script as a string argument. "
+    "Always write a full script (starting with 'import bpy') and pass it to "
+    "execute_bpy — do NOT pass individual bpy function calls as tool arguments.\n\n"
+    "Workflow: "
+    "(1) Write a complete Python script. "
+    "(2) Call execute_bpy with that script as the 'code' argument. "
+    "(3) If status=error, read the error, fix the script, call execute_bpy again. "
+    "(4) Once execute_bpy returns status=success, output ONLY the raw Python "
+    "source — no markdown fences, no explanations, no further tool calls."
 )
 
 
@@ -83,6 +89,15 @@ def _strip_markdown_fences(text: str) -> str:
         if in_block:
             code_lines.append(line)
     return "\n".join(code_lines).strip() if code_lines else stripped
+
+
+def _extract_python_from_content(content: str) -> str | None:
+    """Return Python code from content if it looks like a bpy script, else None."""
+    code = _strip_markdown_fences(content.strip())
+    indicators = ("import bpy", "bpy.ops.", "bpy.data.", "bpy.context.")
+    if any(ind in code for ind in indicators):
+        return code
+    return None
 
 
 def _extract_bpy_output(result_text: str) -> str:
@@ -372,14 +387,31 @@ async def run_generate_loop(
                     tool_calls = message.get("tool_calls") or []
 
                     if not tool_calls:
-                        fallback = _try_parse_content_tool_call(
-                            message.get("content", "")
-                        )
+                        content = message.get("content", "")
+                        fallback = _try_parse_content_tool_call(content)
                         if fallback:
                             logger.debug(
-                                "agent iteration=%d content-fallback detected", i
+                                "generate iteration=%d content-fallback detected", i
                             )
                             tool_calls = [fallback]
+
+                    if not tool_calls:
+                        content = message.get("content", "")
+                        if last_success_code is None:
+                            python_code = _extract_python_from_content(content)
+                            if python_code:
+                                logger.debug(
+                                    "generate iteration=%d python-autoinjection detected",
+                                    i,
+                                )
+                                tool_calls = [
+                                    {
+                                        "function": {
+                                            "name": "execute_bpy",
+                                            "arguments": {"code": python_code},
+                                        }
+                                    }
+                                ]
 
                     if not tool_calls:
                         return AgentGenerateResponse(
