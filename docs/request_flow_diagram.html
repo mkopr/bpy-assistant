@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>bpy-assistant — Request Flow</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #f7f8fa;
+    color: #1a1a2e;
+    padding: 48px 32px;
+    min-height: 100vh;
+  }
+
+  h1 {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+    margin-bottom: 6px;
+    color: #0f0f23;
+  }
+
+  .subtitle {
+    font-size: 13px;
+    color: #888;
+    margin-bottom: 48px;
+  }
+
+  .flows {
+    display: flex;
+    gap: 40px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .flow {
+    flex: 1;
+    min-width: 320px;
+    max-width: 480px;
+  }
+
+  .flow-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: #888;
+    margin-bottom: 16px;
+    padding-left: 4px;
+  }
+
+  /* Nodes */
+  .node {
+    border-radius: 10px;
+    padding: 14px 18px;
+    position: relative;
+  }
+
+  .node-label {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .node-sub {
+    font-size: 11px;
+    color: #666;
+    margin-top: 3px;
+    line-height: 1.5;
+  }
+
+  .node-sub span {
+    display: inline-block;
+    background: rgba(0,0,0,0.06);
+    border-radius: 4px;
+    padding: 1px 6px;
+    margin: 1px 2px 1px 0;
+    font-family: "SF Mono", "Fira Code", monospace;
+    font-size: 10px;
+  }
+
+  /* Color themes */
+  .c-client  { background: #1a1a2e; color: #fff; }
+  .c-client .node-sub { color: #aaa; }
+  .c-client .node-sub span { background: rgba(255,255,255,0.12); color: #ddd; }
+
+  .c-api     { background: #e8f0fe; border: 1.5px solid #c5d4f6; }
+  .c-api .node-label { color: #2b4faf; }
+
+  .c-qdrant  { background: #fce8f3; border: 1.5px solid #f0b8d8; }
+  .c-qdrant .node-label { color: #8e1a5c; }
+
+  .c-ollama  { background: #e8faea; border: 1.5px solid #b2e5ba; }
+  .c-ollama .node-label { color: #1a6b2a; }
+
+  .c-mcp     { background: #fff4e0; border: 1.5px solid #f5d38a; }
+  .c-mcp .node-label { color: #7a4d00; }
+
+  .c-blender { background: #ffe8e8; border: 1.5px solid #f5b8b8; }
+  .c-blender .node-label { color: #8b1a1a; }
+
+  .c-redis   { background: #f0e8ff; border: 1.5px solid #d0b8f5; }
+  .c-redis .node-label { color: #4a1a8b; }
+
+  .c-worker  { background: #e8f8ff; border: 1.5px solid #b8dff5; }
+  .c-worker .node-label { color: #1a4a6b; }
+
+  .c-result  { background: #f0fdf4; border: 2px solid #86efac; }
+  .c-result .node-label { color: #166534; }
+
+  /* Arrow */
+  .arrow {
+    display: flex;
+    align-items: center;
+    margin: 6px 0 6px 20px;
+    gap: 8px;
+  }
+
+  .arrow-line {
+    width: 2px;
+    height: 28px;
+    background: #d0d5e0;
+    margin-left: 18px;
+  }
+
+  .arrow-label {
+    font-size: 10px;
+    color: #999;
+    font-style: italic;
+    margin-left: 28px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .arrow-label::before {
+    content: '';
+    display: inline-block;
+    width: 16px;
+    height: 2px;
+    background: #d0d5e0;
+  }
+
+  /* Parallel block */
+  .parallel {
+    border-left: 3px solid #d0d5e0;
+    margin-left: 20px;
+    padding-left: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .parallel-label {
+    font-size: 10px;
+    color: #aaa;
+    font-style: italic;
+    margin-bottom: 2px;
+  }
+
+  /* Loop block */
+  .loop-block {
+    border: 1.5px dashed #d0a050;
+    border-radius: 12px;
+    padding: 14px;
+    background: rgba(255, 244, 224, 0.5);
+    position: relative;
+  }
+
+  .loop-tag {
+    position: absolute;
+    top: -10px;
+    left: 14px;
+    background: #fff4e0;
+    border: 1.5px dashed #d0a050;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 700;
+    color: #b07000;
+    padding: 1px 8px;
+    letter-spacing: 0.5px;
+  }
+
+  .loop-block .arrow-line {
+    background: #e0c080;
+  }
+
+  /* Legend */
+  .legend {
+    margin-top: 48px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .legend-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: #aaa;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    margin-right: 4px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: #555;
+  }
+
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+  }
+
+  /* Port badge */
+  .port {
+    display: inline-block;
+    font-family: "SF Mono", "Fira Code", monospace;
+    font-size: 10px;
+    background: rgba(0,0,0,0.07);
+    border-radius: 4px;
+    padding: 1px 5px;
+    color: #555;
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+  .c-client .port { background: rgba(255,255,255,0.15); color: #ccc; }
+</style>
+</head>
+<body>
+
+<h1>bpy-assistant — Request Flow</h1>
+<p class="subtitle">Two entry points. Same infrastructure. Different loop depth.</p>
+
+<div class="flows">
+
+  <!-- ── FLOW 1: ASK ── -->
+  <div class="flow">
+    <div class="flow-title">Flow A — Q&amp;A (streaming)</div>
+
+    <div class="node c-client">
+      <div class="node-label">curl POST /api/v1/ask</div>
+      <div class="node-sub">
+        <span>query</span>
+        <span>version</span>
+        <span>limit</span>
+      </div>
+    </div>
+
+    <div class="arrow-line"></div>
+
+    <div class="node c-api">
+      <div class="node-label">FastAPI <span class="port">:8000</span></div>
+      <div class="node-sub">hybrid_search — BM25 + dense + RRF + rerank</div>
+    </div>
+
+    <div class="parallel" style="margin-top:8px; margin-bottom:8px;">
+      <div class="parallel-label">parallel</div>
+      <div class="node c-qdrant">
+        <div class="node-label">Qdrant <span class="port">:6333</span></div>
+        <div class="node-sub">sparse BM25 search</div>
+      </div>
+      <div class="node c-ollama">
+        <div class="node-label">Ollama — nomic-embed-text <span class="port">:11434</span></div>
+        <div class="node-sub">embed query → dense HNSW search</div>
+      </div>
+    </div>
+
+    <div class="arrow-label">RRF merge → cross-encoder rerank → grounded prompt</div>
+
+    <div class="arrow-line"></div>
+
+    <div class="node c-ollama">
+      <div class="node-label">Ollama — qwen2.5-coder:7b <span class="port">:11434</span></div>
+      <div class="node-sub">stream = true, context window 8192 tokens</div>
+    </div>
+
+    <div class="arrow-line"></div>
+
+    <div class="node c-result">
+      <div class="node-label">SSE stream to caller</div>
+      <div class="node-sub">
+        <span>event: token</span> per chunk &nbsp;·&nbsp;
+        <span>event: done</span> + citations<br>
+        <span>event: not_found</span> if no results
+      </div>
+    </div>
+  </div>
+
+  <!-- ── FLOW B: GENERATE ── -->
+  <div class="flow">
+    <div class="flow-title">Flow B — Agent generate (write-run-fix loop)</div>
+
+    <div class="node c-client">
+      <div class="node-label">curl POST /api/v1/agent/generate</div>
+      <div class="node-sub">
+        <span>task</span>
+        <span>version</span>
+        <span>max_iterations</span>
+      </div>
+    </div>
+
+    <div class="arrow-line"></div>
+
+    <div class="node c-api">
+      <div class="node-label">FastAPI <span class="port">:8000</span></div>
+      <div class="node-sub">hybrid_search → RAG context block → initial messages</div>
+    </div>
+
+    <div class="arrow-line"></div>
+
+    <div class="loop-block">
+      <div class="loop-tag">loop — up to 10 iterations</div>
+
+      <div class="node c-ollama">
+        <div class="node-label">Ollama — qwen2.5-coder:7b <span class="port">:11434</span></div>
+        <div class="node-sub">selects tool + arguments from message history</div>
+      </div>
+
+      <div class="arrow-line"></div>
+
+      <div class="node c-mcp">
+        <div class="node-label">MCP Server (SSE) <span class="port">:3000</span></div>
+        <div class="node-sub">
+          <span>execute_bpy</span>
+          <span>introspect_api</span>
+          <span>get_scene_state</span>
+        </div>
+      </div>
+
+      <div class="arrow-line"></div>
+
+      <div class="node c-blender">
+        <div class="node-label">Blender —background (subprocess)</div>
+        <div class="node-sub">sandboxed session.blend &nbsp;·&nbsp; stdout / stderr captured</div>
+      </div>
+
+      <div class="arrow-line"></div>
+
+      <div class="node c-mcp" style="opacity:0.7;">
+        <div class="node-label">tool result → back into message history</div>
+        <div class="node-sub"><span>[TOOL ERROR]</span> prefix on failure &nbsp;·&nbsp; model retries</div>
+      </div>
+    </div>
+
+    <div class="arrow-line"></div>
+
+    <div class="node c-result">
+      <div class="node-label">JSON response to caller</div>
+      <div class="node-sub">
+        <span>script</span>
+        <span>blender_output</span>
+        <span>winning_iteration</span>
+        <span>iterations[]</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ── BACKGROUND: INGESTION ── -->
+<div style="margin-top: 56px;">
+  <div class="flow-title" style="padding-left:0">Background — Document ingestion (offline)</div>
+
+  <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:4px;">
+
+    <div class="node c-client" style="padding: 10px 14px; min-width:auto;">
+      <div class="node-label" style="font-size:12px;">curl POST /api/v1/ingestion/jobs</div>
+      <div class="node-sub"><span>paths[]</span> <span>collection</span></div>
+    </div>
+
+    <div style="font-size:18px; color:#bbb;">→</div>
+
+    <div class="node c-api" style="padding: 10px 14px; min-width:auto;">
+      <div class="node-label" style="font-size:12px;">FastAPI <span class="port">:8000</span></div>
+      <div class="node-sub">enqueue job → HTTP 202 + job_id</div>
+    </div>
+
+    <div style="font-size:18px; color:#bbb;">→</div>
+
+    <div class="node c-redis" style="padding: 10px 14px; min-width:auto;">
+      <div class="node-label" style="font-size:12px;">Redis <span class="port">:6379</span></div>
+      <div class="node-sub">job queue</div>
+    </div>
+
+    <div style="font-size:18px; color:#bbb;">→</div>
+
+    <div class="node c-worker" style="padding: 10px 14px; min-width:auto;">
+      <div class="node-label" style="font-size:12px;">arq worker</div>
+      <div class="node-sub">chunk → embed (nomic) → upsert</div>
+    </div>
+
+    <div style="font-size:18px; color:#bbb;">→</div>
+
+    <div class="node c-qdrant" style="padding: 10px 14px; min-width:auto;">
+      <div class="node-label" style="font-size:12px;">Qdrant <span class="port">:6333</span></div>
+      <div class="node-sub">vector index (persistent)</div>
+    </div>
+
+    <div style="font-size:18px; color:#bbb;">→</div>
+
+    <div class="node c-client" style="padding: 10px 14px; min-width:auto; background:#1a6b2a; border:none;">
+      <div class="node-label" style="font-size:12px; color:#fff;">poll GET /api/v1/ingestion/jobs/{job_id}</div>
+      <div class="node-sub" style="color:#aaa;">queued → running → complete</div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── LEGEND ── -->
+<div class="legend">
+  <span class="legend-title">Services</span>
+  <div class="legend-item"><div class="legend-dot" style="background:#1a1a2e;"></div> Client (curl)</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#c5d4f6; border: 1.5px solid #c5d4f6;"></div> FastAPI :8000</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#f0b8d8;"></div> Qdrant :6333</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#b2e5ba;"></div> Ollama :11434</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#f5d38a;"></div> MCP Server :3000</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#f5b8b8;"></div> Blender subprocess</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#d0b8f5;"></div> Redis :6379</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#b8dff5;"></div> arq worker</div>
+</div>
+
+</body>
+</html>

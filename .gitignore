@@ -32,12 +32,6 @@ introspected_chunks.json
 # Eval run results (timestamped, produced by make eval-*)
 eval/results/
 
-# Internal development docs
-docs/PHASE*_ACHIEVEMENT.md
-docs/PHASE*_DESIGN_DECISIONS.md
-docs/DEEP_FLOW.html
-docs/FLOW.html
-
 # Operating system metadata
 .DS_Store
 Thumbs.db
