@@ -1,14 +1,3 @@
-"""Check bpy.* symbol hallucinations in golden task reference scripts.
-
-Parses each reference script statically, extracts dotted bpy.* references,
-and looks each one up in introspected_chunks.json. Symbols in the bpy.ops,
-bpy.types, bpy.props, and bpy.utils namespaces that are absent from the index
-are reported as hallucinations.
-
-Run via: uv run python scripts/eval_hallucination.py
-Make target: make eval-hallucination
-"""
-
 from __future__ import annotations
 
 import argparse

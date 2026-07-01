@@ -1,18 +1,3 @@
-"""Inner introspection script — runs INSIDE a headless Blender instance.
-
-Invoked via:
-    blender --background --python scripts/_bpy_introspect_inner.py -- /path/to/out.json
-
-Writes a JSON array of raw entry dicts to the output path, then prints:
-    INTROSPECT_OK {n_entries} {version}
-
-On any failure, prints to stderr:
-    INTROSPECT_ERROR: {msg}
-and exits with code 1.
-
-Constraints: only stdlib + bpy may be imported here.
-"""
-
 from __future__ import annotations
 
 import inspect

@@ -1,5 +1,3 @@
-"""Unit tests for app/agent/service.py — pure functions only, no services."""
-
 from __future__ import annotations
 
 from collections.abc import AsyncIterator

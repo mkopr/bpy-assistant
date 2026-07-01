@@ -1,10 +1,3 @@
-"""Run reference scripts from the golden task set in headless Blender; write structured
-pass/fail/error results to eval/results/.
-
-Run via: uv run python scripts/eval_run.py
-Make target: make eval-run
-"""
-
 from __future__ import annotations
 
 import argparse

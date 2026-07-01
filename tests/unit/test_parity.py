@@ -1,5 +1,3 @@
-"""Unit tests for scripts/parity_test.py — pure logic, no services."""
-
 from __future__ import annotations
 
 import dataclasses

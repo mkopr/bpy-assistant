@@ -1,8 +1,3 @@
-"""Unit tests for scripts/chunk.py.
-
-Pure functions only — no filesystem I/O, no real files read.
-"""
-
 from __future__ import annotations
 
 import re

@@ -1,5 +1,3 @@
-"""Integration tests for POST /api/v1/search — error paths only, no indexed data."""
-
 from starlette.testclient import TestClient
 
 

@@ -1,9 +1,3 @@
-"""Structural tests for the actual eval/golden/ task files.
-
-These are the living contract that the golden set meets the US-42 acceptance criteria.
-No running services or Blender required.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path

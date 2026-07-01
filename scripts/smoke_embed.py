@@ -1,8 +1,3 @@
-"""Smoke-test the Ollama embedding endpoint.
-
-Sends a fixed bpy probe string and prints the model name, dimensions, and sample values.
-"""
-
 from __future__ import annotations
 
 import json

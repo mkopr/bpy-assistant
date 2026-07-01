@@ -1,5 +1,3 @@
-"""Unit tests verifying that Phase 4 LangGraph dependencies are installed correctly."""
-
 from __future__ import annotations
 
 from typing import TypedDict

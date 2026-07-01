@@ -1,8 +1,3 @@
-"""Unit tests for scripts/inventory.py.
-
-Pure functions only — no scrapped_docs/ access.
-"""
-
 from __future__ import annotations
 
 import sys

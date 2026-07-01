@@ -1,19 +1,3 @@
-"""Inner introspect_api script — runs INSIDE a headless Blender instance.
-
-Invoked via:
-    blender --background --python scripts/_bpy_introspect_api_inner.py \
-        -- <symbol> /path/to/out.json
-
-Writes a compact JSON object to the output path, then prints:
-    INTROSPECT_API_OK
-
-On any failure, prints to stderr:
-    INTROSPECT_API_ERROR: {msg}
-and exits with code 1.
-
-Constraints: only stdlib + bpy may be imported here.
-"""
-
 from __future__ import annotations
 
 import inspect

@@ -1,15 +1,3 @@
-"""Full-stack end-to-end smoke test runner.
-
-Starts all Docker services, waits for health checks, builds the index,
-submits smoke queries derived from the golden task set to POST
-/api/v1/agent/generate, checks each generated script for hallucinations
-and executes it in headless Blender, writes eval/results/e2e_<ts>.json,
-tears down, exits non-zero on any failure.
-
-Run via: uv run python scripts/e2e.py
-Make target: make e2e
-"""
-
 from __future__ import annotations
 
 import argparse

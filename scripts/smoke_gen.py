@@ -1,5 +1,3 @@
-"""Smoke-test the Ollama generation endpoint and print the response."""
-
 from __future__ import annotations
 
 import json

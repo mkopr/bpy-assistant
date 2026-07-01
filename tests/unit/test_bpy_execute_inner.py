@@ -1,10 +1,3 @@
-"""Tests for scripts/_bpy_execute_inner.py.
-
-bpy is not importable outside Blender, so we inject a mock into sys.modules
-before importing the script. The autouse fixture applies to every test in this
-module so the mock is always present.
-"""
-
 from __future__ import annotations
 
 import json

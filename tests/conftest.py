@@ -1,5 +1,3 @@
-"""Shared pytest fixtures for unit and integration test layers. Added in US-10."""
-
 import pytest
 
 from app.core.config import Settings

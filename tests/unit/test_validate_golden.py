@@ -1,5 +1,3 @@
-"""Unit tests for scripts/validate_golden.py — no services, no Blender required."""
-
 from __future__ import annotations
 
 from pathlib import Path

@@ -1,8 +1,3 @@
-"""Unit tests for scripts/enrich.py.
-
-Pure functions only — no corpus access required.
-"""
-
 from __future__ import annotations
 
 import json

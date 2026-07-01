@@ -1,32 +1,3 @@
-"""Corpus chunking — split cleaned docs into self-contained chunks for embedding.
-
-Symbol-boundary chunking strategy
-----------------------------------
-All 13 cleaned files use a consistent section separator: 80 equals signs
-(================================================================================).
-This separator is authoritative — it comes from Blender's own documentation
-authoring system, not from the normalization script. Each block represents one
-class, one operator group, or one concept: exactly the retrieval unit that a
-developer query targets.
-
-Why this strategy is correct for this corpus
---------------------------------------------
-Queries are symbol-specific ("how does bpy.types.Mesh work?"). One symbol per
-chunk means a retrieval hit delivers the exact reference entry needed.
-symbol_name metadata filtering (US-19) is meaningful only when chunk boundaries
-align to symbol boundaries. No heuristic construction is needed because the
-authoritative separator is already present in every cleaned file.
-
-Alternatives rejected: fixed-size/sliding-window (cuts symbol definitions at
-arbitrary character counts), semantic chunking (circular dependency with US-18,
-non-deterministic), sentence splitter (API docs are not grammatical prose),
-RecursiveCharacterTextSplitter (ignores the authoritative separator).
-
-Token estimation: len(text) // 4. Standard char/4 approximation for BERT-style
-tokenizers on mixed technical + English text. Intentionally underestimates
-slightly so the MAX_TOKENS guard is conservative rather than aggressive.
-"""
-
 from __future__ import annotations
 
 import argparse

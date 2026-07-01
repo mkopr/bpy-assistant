@@ -1,8 +1,3 @@
-"""Unit tests for scripts/index.py.
-
-Pure functions only — no network calls, no Qdrant, no Ollama.
-"""
-
 from __future__ import annotations
 
 import sys

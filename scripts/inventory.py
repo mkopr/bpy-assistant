@@ -1,10 +1,3 @@
-"""Corpus inventory — scan scrapped_docs/ and produce a plain-text report.
-
-Outputs one row per file showing version, module name, size, and word count.
-Files whose names do not match the expected pattern or whose section slug is
-unrecognised are listed separately under a Flagged section.
-"""
-
 from __future__ import annotations
 
 import argparse

@@ -1,9 +1,3 @@
-"""Raw content normalization — clean scrapped_docs/ and write to cleaned_docs/.
-
-Removes the fixed scraper header and shared intro boilerplate from every file.
-Collapses excessive blank-line runs. Original files are never modified.
-"""
-
 from __future__ import annotations
 
 import argparse

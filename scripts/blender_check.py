@@ -1,9 +1,3 @@
-"""Standalone probe: verify the configured Blender binary is reachable.
-
-Mirrors the pattern in scripts/smoke_embed.py — stdlib only, no app/ imports,
-reads BLENDER_BIN from the environment, exits non-zero on any failure.
-"""
-
 from __future__ import annotations
 
 import os

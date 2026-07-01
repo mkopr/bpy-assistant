@@ -1,16 +1,3 @@
-"""Inner scene-state script — runs INSIDE a headless Blender instance.
-
-Invoked via:
-    blender [session.blend] --background \
-        --python scripts/_bpy_get_scene_state_inner.py \
-        -- /path/to/result.json
-
-Reads the current bpy.data.objects collection and writes a compact JSON
-dict {objects: [{name, type, materials}]} to result_file.
-Prints SCENE_STATE_OK n_objects=N on success.
-Prints SCENE_STATE_ERROR: <msg> to stderr and exits 1 on unexpected failure.
-"""
-
 from __future__ import annotations
 
 import json

@@ -1,8 +1,3 @@
-"""Unit tests for scripts/classify.py.
-
-Pure functions only — no cleaned_docs/ access.
-"""
-
 from __future__ import annotations
 
 import json

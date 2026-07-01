@@ -1,8 +1,3 @@
-"""Unit tests for scripts/introspect.py.
-
-Pure functions only — no Blender required, no filesystem I/O.
-"""
-
 from __future__ import annotations
 
 import re

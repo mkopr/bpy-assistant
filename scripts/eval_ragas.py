@@ -1,12 +1,3 @@
-"""Run ragas retrieval and generation quality metrics over the golden task set.
-
-Requires Qdrant and Ollama running and the Qdrant index built (make index).
-Writes eval/results/ragas_<timestamp>/ with per-task JSON and summary.json.
-
-Run via: uv run python scripts/eval_ragas.py
-Make target: make eval-ragas
-"""
-
 from __future__ import annotations
 
 import argparse

@@ -1,5 +1,3 @@
-"""Unit tests for scripts/eval_combine.py — pure function tests, no services."""
-
 from __future__ import annotations
 
 from pathlib import Path

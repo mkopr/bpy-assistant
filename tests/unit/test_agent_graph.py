@@ -1,5 +1,3 @@
-"""Unit tests for app/agent/graph.py — pure Python, no real services."""
-
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch

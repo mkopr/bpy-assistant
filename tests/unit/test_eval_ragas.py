@@ -1,5 +1,3 @@
-"""Unit tests for scripts/eval_ragas.py — no services, no Ollama, no ragas required."""
-
 from __future__ import annotations
 
 import json

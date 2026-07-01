@@ -1,5 +1,3 @@
-"""Integration tests for ingestion job submission and status endpoints."""
-
 from collections.abc import Generator
 from datetime import UTC, datetime
 from pathlib import Path

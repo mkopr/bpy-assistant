@@ -1,17 +1,3 @@
-"""Outer orchestrator for live Blender API introspection.
-
-Two-phase design
-----------------
-The inner script (_bpy_introspect_inner.py) runs inside a headless Blender
-process and dumps raw entry dicts to a temp JSON file.  This script calls
-Blender as a subprocess, reads that dump, formats each entry into the same
-chunk schema used by chunk.py, and writes introspected_chunks.json.
-
-Output file: introspected_chunks.json (parallel to chunks.json).  Never merged
-into chunks.json here — merging is the responsibility of the vector-storage
-step (US-18).
-"""
-
 from __future__ import annotations
 
 import argparse

@@ -1,5 +1,3 @@
-"""Unit tests for scripts/eval_hallucination.py — no services, no Blender required."""
-
 from __future__ import annotations
 
 import json

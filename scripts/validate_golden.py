@@ -1,12 +1,3 @@
-"""Validate all golden task YAML files in eval/golden/.
-
-Run via: uv run python scripts/validate_golden.py
-Make target: make eval-golden-check
-
-Importable: validate_task_file and collect_task_files are used by unit tests
-without executing main().
-"""
-
 from __future__ import annotations
 
 import sys

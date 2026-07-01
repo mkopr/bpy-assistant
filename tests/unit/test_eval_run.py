@@ -1,5 +1,3 @@
-"""Unit tests for scripts/eval_run.py — no services, no Blender binary required."""
-
 from __future__ import annotations
 
 import subprocess

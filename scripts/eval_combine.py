@@ -1,14 +1,3 @@
-"""Combine results from eval-run, eval-hallucination, and eval-ragas into one summary.
-
-Reads the most recent ragas_<timestamp>/ and run_<timestamp>/ directories from
-eval/results/. Runs the hallucination check inline against the current golden set
-and introspected_chunks.json.
-Writes eval/results/combined_<timestamp>.json.
-
-Run via: uv run python scripts/eval_combine.py
-Make target: called by make eval-all after the three checks.
-"""
-
 from __future__ import annotations
 
 import datetime

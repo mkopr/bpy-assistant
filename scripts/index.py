@@ -1,27 +1,3 @@
-"""Knowledge base storage — embed chunks and upsert into Qdrant.
-
-Inputs
-------
-chunks.json            — required; produced by scripts/chunk.py
-introspected_chunks.json — optional; produced by scripts/introspect.py
-
-Collection design
------------------
-One collection per Blender version: "bpy-5-1" for version "5.1".
-Derived via _collection_name(); overridable with --collection.
-
-Re-index strategy
------------------
-Drop and recreate the collection from scratch on every run.  For 6000–8000
-chunks this completes in seconds, guarantees no orphaned entries, and
-eliminates all diff-tracking logic.
-
-Sync clients
-------------
-QdrantClient (sync) and httpx.Client (sync) are used throughout.  Offline
-scripts run outside the FastAPI event loop; sync avoids asyncio boilerplate.
-"""
-
 from __future__ import annotations
 
 import argparse

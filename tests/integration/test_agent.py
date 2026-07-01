@@ -1,5 +1,3 @@
-"""Integration tests for POST /api/v1/ask and POST /api/v1/agent/run."""
-
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch

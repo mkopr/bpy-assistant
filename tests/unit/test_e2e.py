@@ -1,5 +1,3 @@
-"""Unit tests for scripts/e2e.py — no Docker, no Blender, no network required."""
-
 from __future__ import annotations
 
 from pathlib import Path

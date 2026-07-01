@@ -1,5 +1,3 @@
-"""Unit tests for app/retrieval/service.py — pure function tests, no network."""
-
 from __future__ import annotations
 
 import asyncio

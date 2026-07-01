@@ -1,18 +1,3 @@
-"""Inner execution script — runs INSIDE a headless Blender instance.
-
-Invoked via:
-    blender [session.blend] --background --python scripts/_bpy_execute_inner.py \\
-        -- /path/to/code.py /path/to/session.blend /path/to/result.json
-
-Loads the session blend file if provided as a positional Blender arg
-(before --background).
-Executes the user code with stdout and stderr captured to StringIO.
-Saves the current scene back to blend_save so session state persists.
-Writes a JSON dict {status, output} to result_file.
-Prints BPY_EXEC_OK on success (outer script checks for this line).
-Prints BPY_EXEC_ERROR: <msg> to stderr and exits 1 on unexpected failure.
-"""
-
 from __future__ import annotations
 
 import io
