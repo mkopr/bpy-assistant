@@ -1,283 +1,227 @@
 # bpy-assistant
 
-Blender bpy RAG assistant.
+A RAG-powered assistant for Blender's Python API (`bpy`). Describe a 3D task in plain English — the system retrieves the relevant documentation for your pinned Blender version, grounds a local code LLM, and generates a working `bpy` script that runs and self-corrects in a sandboxed headless Blender subprocess.
 
-## API
+## The Problem
 
-### Health check
+Blender's `bpy` API changes significantly between releases. Operators, types, and method signatures that work in 4.x may not exist in 5.x. General-purpose LLMs hallucinate `bpy` symbols freely — they confidently produce code for methods that don't exist in the installed version.
 
-```
-GET /health
-```
+This project solves that by:
 
-Returns `200 OK` with `{"status": "ok", "version": "<package-version>"}`. Used by Docker, Compose, and Kubernetes readiness probes.
+- Indexing official `bpy` documentation for a **pinned Blender version** into a Qdrant vector store
+- Enriching the index with **live API introspection** of the installed Blender binary
+- Grounding every request against those chunks — no background knowledge about `bpy` is used
+- Running generated scripts in a **sandboxed headless Blender subprocess** and feeding errors back to the model until it succeeds or hits the iteration cap
 
-## Setup
+## How It Works
 
-```sh
-make install
-```
+Two modes — streaming Q&A (`/api/v1/ask`) and agent script generation (`/api/v1/agent/generate`):
 
-Creates `.venv` with Python 3.13 and installs all dependencies pinned by `uv.lock`.
+<p align="center">
+  <img src="docs/diagram1.jpg" alt="Flow A: Q&A streaming · Flow B: write-run-fix agent loop" width="860">
+</p>
 
-## Running the stack
+Both paths start with hybrid retrieval (BM25 + dense HNSW + RRF fusion + cross-encoder rerank). The agent path then enters a LangGraph write-run-fix loop: the model writes a `bpy` script, `execute_bpy` runs it in a sandboxed Blender subprocess, errors are injected back into context, and the loop retries until the script succeeds or the iteration cap is reached.
 
-**Prerequisites:** Docker Engine 24+, Docker Compose v2.
+## Technology Stack
 
-1. Copy the example env file and fill in values:
+| Layer | Technology |
+|-------|------------|
+| API server | FastAPI + uvicorn |
+| Vector store | Qdrant |
+| Local inference | Ollama (GPU) |
+| Embedding model | nomic-embed-text (~300 MB) |
+| Generation model | qwen2.5-coder:7b (~5 GB Q4) |
+| Agent framework | LangGraph |
+| Tool protocol | MCP (Model Context Protocol, SSE transport) |
+| LangChain bridges | langchain-mcp-adapters · langchain-ollama |
+| Async task queue | arq + Redis |
+| Blender sandbox | `blender --background` subprocess |
+| Evaluation | RAGAS · executable script runner · hallucination checker |
+| Package manager | uv |
+| Python | 3.13 |
 
-   ```sh
-   cp .env.example .env
-   ```
+## Services
 
-   When running via Docker Compose the API container talks to other services over the internal
-   Docker network — use service names, not `localhost`:
+<p align="center">
+  <img src="docs/diagram2.jpg" alt="Runtime service topology" width="860">
+</p>
 
-   ```
-   QDRANT_URL=http://qdrant:6333
-   OLLAMA_BASE_URL=http://ollama:11434
-   ```
+All services start via Docker Compose. The arq worker runs as a standalone process and handles async ingestion jobs (embed + upsert to Qdrant). The MCP server exposes Blender tools over SSE on port 3000.
 
-2. Start all four services and wait until every health check passes:
+## Prerequisites
 
-   ```sh
-   make up
-   ```
+- Docker Engine 24+ and Docker Compose v2
+- NVIDIA GPU with 8 GB VRAM + NVIDIA Container Toolkit (for Ollama)
+- Blender 5.1 binary — [download](https://www.blender.org/download/), then set `BLENDER_BIN` in `.env`
+- ~6 GB disk space for model weights
 
-   `make up` blocks until all containers report healthy, then returns. First start of Ollama
-   may take 30–60 s while it initialises; the health check retries handle this automatically.
-
-3. Pull the Ollama models (required before embedding or generation will work):
-
-   ```sh
-   make pull-models
-   ```
-
-   Downloads `nomic-embed-text` (~300 MB) and `qwen2.5-coder:7b` (~5 GB at Q4 quantisation)
-   into the persistent `ollama_models` volume. The first run takes several minutes depending
-   on network speed. Subsequent runs are instant — Ollama skips models already present.
-   Model names are configured via `EMBEDDING_MODEL` and `GENERATION_MODEL` in `.env`.
-
-4. Verify all services are green:
-
-   ```sh
-   docker compose ps
-   ```
-
-5. Tail logs while developing:
-
-   ```sh
-   make logs
-   ```
-
-   For a non-blocking snapshot of recent output (e.g. in scripts or CI):
-
-   ```sh
-   make logs-tail
-   ```
-
-6. Stop containers when done (named volumes are preserved):
-
-   ```sh
-   make down
-   ```
-
-   To also wipe all named volumes (clean-slate rebuild):
-
-   ```sh
-   docker compose down -v
-   ```
-
-   > The `ollama_models` volume holds downloaded model weights. `make down` preserves it so
-   > `make pull-models` does not re-download on the next `make up`.
-
-## Smoke tests
-
-### Embedding model (`make smoke-embed`)
-
-Sends the fixed bpy probe string `"bpy.ops.mesh.primitive_cube_add(size=2)"` to the Ollama
-embedding endpoint and prints the model name, vector dimensions, and first five values.
-Run this after `make pull-models` to verify the embedding model is loaded and returning
-valid vectors before any RAG pipeline code is written.
+## Quick Start
 
 ```sh
-make smoke-embed
+# 1. Configure
+cp .env.example .env
+# Edit .env: set BLENDER_BIN=/path/to/blender-5.1/blender
+
+# 2. Start all services (blocks until every health check passes)
+make up
+
+# 3. Pull Ollama models (~5.3 GB total, skipped on subsequent runs)
+make pull-models
+
+# 4. Build the knowledge base from the corpus (see Corpus Pipeline below)
+make index
+
+# 5. Confirm Blender is reachable
+make blender-check
 ```
 
-Expected output (values will vary):
-
-```
-model      : nomic-embed-text
-dimensions : 768
-values[0:5]: [0.0342, -0.1289, 0.0571, 0.0089, -0.0634]
-```
-
-**Failure modes**
-
-| Exit code | Stderr message | Cause |
-|-----------|---------------|-------|
-| 1 | `cannot reach Ollama at http://localhost:11434: ...` | Ollama is not running or not reachable |
-| 1 | `Ollama error for model 'nomic-embed-text': ...` | The model named in `EMBEDDING_MODEL` has not been pulled |
-
-The environment variable `EMBEDDING_MODEL` in `.env` controls which model is tested
-(default: `nomic-embed-text`). Pass it inline to test a different model:
+**Ask a question (SSE stream):**
 
 ```sh
-EMBEDDING_MODEL=nomic-embed-text make smoke-embed
+curl -N -X POST http://localhost:8000/api/v1/ask \
+  -H "Content-Type: application/json" \
+  -d '{"query": "how do I add a cube?", "version": "5.1", "limit": 5}'
 ```
 
-> **Note:** The US-08 acceptance tests reference `EMBED_MODEL` in one test description.
-> The script reads `EMBEDDING_MODEL` to match `.env.example` and the `Settings` class.
-
-### Generation model (`make smoke-gen`)
-
-Sends a one-line bpy question to the Ollama generation endpoint and prints the model name
-used and the start of the response text. Run this after `make smoke-embed` to verify the
-generation model is loaded and that its printed name is visibly different from the embedding
-model name (proving two distinct models are in use).
+**Generate and execute a bpy script:**
 
 ```sh
-make smoke-gen
+curl -X POST http://localhost:8000/api/v1/agent/generate \
+  -H "Content-Type: application/json" \
+  -d '{"task": "add a red cube at (1, 0, 0)", "version": "5.1"}'
 ```
 
-Expected output (values will vary):
+Response includes `script`, `blender_output`, `winning_iteration`, and the full iteration log.
 
-```
-model    : qwen2.5-coder:7b
-response : bpy.ops.mesh.primitive_uv_sphere_add()
-```
+## API Endpoints
 
-**Failure modes**
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/health` | Service health + version |
+| `POST` | `/api/v1/ask` | SSE streaming RAG answer with citations |
+| `POST` | `/api/v1/ingestion/jobs` | Enqueue document ingestion job |
+| `GET` | `/api/v1/ingestion/jobs/{id}` | Poll ingestion job status |
+| `POST` | `/api/v1/retrieval/search` | Hybrid search (no generation) |
+| `POST` | `/api/v1/agent/run` | Hand-rolled write-run-fix loop |
+| `POST` | `/api/v1/agent/graph-run` | LangGraph write-run-fix loop |
+| `POST` | `/api/v1/agent/generate` | RAG-grounded agent generate (main entry point) |
 
-| Exit code | Stderr message | Cause |
-|-----------|----------------|-------|
-| 1 | `cannot reach Ollama at http://localhost:11434: ...` | Ollama is not running |
-| 1 | `Ollama error for model '...': ...` | The model named in `GENERATION_MODEL` has not been pulled |
-| 1 | `empty response from model '...'` | The model returned an empty string |
+See [docs/ai/ARCHITECTURE.md](docs/ai/ARCHITECTURE.md) for full endpoint contracts and response shapes.
 
-The environment variable `GENERATION_MODEL` in `.env` controls which model is tested
-(default: `qwen2.5-coder:7b`). Pass it inline to test a different model:
+## MCP Tools
+
+The MCP server (port 3000, SSE transport) exposes three tools that the agent uses:
+
+| Tool | Description |
+|------|-------------|
+| `execute_bpy` | Run Python in a sandboxed headless Blender subprocess; state accumulates within a session via `session.blend` |
+| `introspect_api` | Query the live `bpy` module surface for exact signatures and property lists |
+| `get_scene_state` | Compact JSON summary of all objects in the current Blender scene |
+
+## Corpus Pipeline
+
+The knowledge base is built offline from Blender documentation. Pipeline **artifacts are not committed** — only the scripts that produce them are. Corpus data can be large, may have licensing constraints, and is always reproducible from the pipeline.
+
+<p align="center">
+  <img src="docs/diagram3.jpg" alt="RAG knowledge base build pipeline" width="640">
+</p>
+
+| Step | Make target | Output |
+|------|-------------|--------|
+| Inventory | `make inventory` | report to stdout |
+| Normalise | `make normalize` | `../cleaned_docs/` |
+| Classify | `make classify` | `../classifications.json` |
+| Enrich | `make enrich` | `../enriched_metadata.json` |
+| Chunk | `make chunk` | `../chunks.json` |
+| Introspect | `make introspect` | `introspected_chunks.json` |
+| Index | `make index` | Qdrant collection |
+
+Run `make chunk && make index` to (re)build from `../cleaned_docs/`. See [docs/ai/CORPUS_PIPELINE.md](docs/ai/CORPUS_PIPELINE.md) for scraping instructions and full pipeline details.
+
+## Evaluation
+
+| Make target | What it measures |
+|-------------|------------------|
+| `make eval-run` | Executable script pass rate on golden tasks |
+| `make eval-hallucination` | `bpy.*` symbol hallucination rate vs. introspected API surface |
+| `make eval-ragas` | Context recall / faithfulness / response relevancy (RAGAS) |
+| `make e2e` | Full round-trip: Docker → index → generate → headless Blender execution |
+
+Golden tasks live in `eval/golden/`. See [docs/eval/ARCHITECTURE.md](docs/eval/ARCHITECTURE.md).
+
+## Smoke Tests
+
+After `make pull-models`, verify both models are resident before building the index:
 
 ```sh
-GENERATION_MODEL=qwen2.5-coder:7b make smoke-gen
+make smoke-embed   # confirms nomic-embed-text returns valid vectors
+make smoke-gen     # confirms qwen2.5-coder:7b returns a non-empty response
 ```
 
-Running `make smoke-embed` then `make smoke-gen` back to back is the definitive check that
-both models are resident: the two `model :` lines will print different names.
+Running both back-to-back and seeing two different model names printed confirms `OLLAMA_MAX_LOADED_MODELS=2` is working and both models fit in VRAM.
+
+## Running the Stack
+
+```sh
+make up            # start all services, wait for health checks
+make pull-models   # pull Ollama models (first run only)
+make logs          # tail logs from all services
+make logs-tail     # print last 50 lines (non-blocking)
+make down          # stop containers, preserve named volumes
+```
+
+Named volumes (`qdrant_data`, `redis_data`, `ollama_models`) are preserved across `make down`. Use `docker compose down -v` for a clean-slate rebuild.
+
+**Docker Compose networking:** when the `api` container talks to other services, use Docker service names in `.env`:
+
+```
+QDRANT_URL=http://qdrant:6333
+OLLAMA_BASE_URL=http://ollama:11434
+REDIS_URL=redis://redis:6379
+MCP_SERVER_URL=http://mcp:3000/sse
+```
 
 ## Testing
 
-The test suite has two layers.
-
-**Unit tests** live in `tests/unit/` and require no running services — pure Python only. They cover configuration validation and any domain logic that has no I/O dependencies.
-
-**Integration tests** live in `tests/integration/` and hit the FastAPI app in-process via Starlette's `TestClient`. No Docker is required; the app starts in-process with its full lifespan (Qdrant and Ollama clients are initialised against localhost URLs set by the test fixtures).
-
-### Running tests
-
-Run the full suite with a combined coverage report:
-
 ```sh
-make test
+make test              # full suite with combined coverage report
+make test-unit         # unit tests only (no running services needed)
+make test-integration  # integration tests (services must be up)
 ```
 
-Run only unit tests:
+Unit tests live in `tests/unit/` and require no running services. Integration tests live in `tests/integration/` and hit the FastAPI app in-process via Starlette's `TestClient`.
+
+## Code Quality
 
 ```sh
-make test-unit
+make lint       # ruff check (E/F/I/UP rules) — read-only gate
+make format     # ruff format + ruff check --fix — rewrites files in place
+make typecheck  # mypy --strict
+make ci         # format → lint + typecheck + test (local CI gate)
 ```
 
-Run only integration tests:
+## Service Ports
+
+| Service | Host port |
+|---------|-----------|
+| API | `localhost:8000` |
+| Qdrant | `localhost:6333` |
+| Redis | `localhost:6379` |
+| Ollama | `localhost:11434` |
+| MCP server | `localhost:3000` |
+
+## Maintaining Dependencies
 
 ```sh
-make test-integration
+uv add <package>              # add runtime dependency
+uv add --dev <package>        # add dev dependency
+uv remove <package>           # remove dependency
+uv lock --upgrade && uv sync --extra dev  # upgrade all to latest
 ```
 
-Coverage is printed to the terminal automatically on every run. No extra flags needed.
+Commit both `pyproject.toml` and `uv.lock` after any change.
 
-### Adding tests
+## Python Version
 
-**Unit tests:** add a file `tests/unit/test_<name>.py`. Import from `app` directly. Do not touch env vars or start any service.
-
-**Integration tests:** add a file `tests/integration/test_<name>.py`. Accept the `client: TestClient` fixture from `tests/integration/conftest.py`. The `_env` autouse fixture in the same conftest sets `QDRANT_URL` and `OLLAMA_BASE_URL` for you.
-
-**Shared fixtures** (available to both layers) live in `tests/conftest.py`.
-
-### Service ports
-
-| Service | Host port      |
-|---------|---------------|
-| API     | localhost:8000 |
-| Qdrant  | localhost:6333 |
-| Redis   | localhost:6379 |
-| Ollama  | localhost:11434 |
-
-## Code quality
-
-```sh
-make lint
-```
-
-Runs `ruff check` with rules E/F/I/UP. Reports style violations and import ordering errors. Exits non-zero on any finding. Safe to run at any time — read-only.
-
-```sh
-make format
-```
-
-Runs `ruff format` and rewrites files in place. Safe to run before committing. Does not check for logic errors or type issues.
-
-```sh
-make typecheck
-```
-
-Runs `mypy --strict --explicit-package-bases` over the `app/` package. Catches missing annotations, wrong return types, and implicit optionals. The `--explicit-package-bases` flag is required — without it mypy reports the same source file under two module names and aborts.
-
-```sh
-make ci
-```
-
-Chains `make lint && make typecheck && make test` in order. Fails fast on the first error — typecheck and test do not run if lint fails. This is the local gate to run before pushing; it mirrors what CI runs.
-
-```sh
-make clean
-```
-
-Removes `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.coverage`, and `coverage.xml`. Safe to run at any time.
-
-## Maintaining dependencies
-
-**Add a package**
-
-```sh
-uv add <package>           # runtime
-uv add --dev <package>     # dev-only
-```
-
-This updates `pyproject.toml` and regenerates `uv.lock`. Commit both files.
-
-**Remove a package**
-
-```sh
-uv remove <package>
-```
-
-**Upgrade all to latest**
-
-```sh
-uv lock --upgrade
-uv sync --extra dev
-```
-
-Commit the updated `uv.lock`.
-
-**Upgrade one package**
-
-```sh
-uv lock --upgrade-package <package>
-uv sync --extra dev
-```
-
-## Python version
-
-Pinned in `.python-version` (`3.13`). uv reads this automatically.
-To change it: update `.python-version`, then run `uv sync --extra dev`.
+Pinned to `3.13` in `.python-version`. uv reads this automatically. To change: update `.python-version` then run `uv sync --extra dev`.

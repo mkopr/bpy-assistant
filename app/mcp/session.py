@@ -1,12 +1,3 @@
-"""Session-scoped Blender context management for the execute_bpy MCP tool.
-
-Each MCP SSE connection corresponds to one BlenderSession. The session owns a
-temporary directory containing session.blend. Blender loads this file at the
-start of each call and saves it back after execution so state accumulates within
-the session. Different sessions have separate temp directories and never share
-scene state.
-"""
-
 from __future__ import annotations
 
 import tempfile
@@ -33,7 +24,6 @@ class BlenderSession:
 
 
 def get_or_create(session_id: str) -> BlenderSession:
-    """Return the existing session for session_id or create a new one."""
     if session_id not in _sessions:
         _sessions[session_id] = BlenderSession(session_id=session_id)
     return _sessions[session_id]

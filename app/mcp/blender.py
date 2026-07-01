@@ -1,11 +1,3 @@
-"""Async interface for running Python code in a sandboxed headless Blender subprocess.
-
-Mirrors the two-phase pattern used by scripts/introspect.py: an outer async function
-prepares temp files and dispatches subprocess.run via asyncio.to_thread; a separate
-inner script (_bpy_execute_inner.py) runs inside Blender and writes results to a temp
-JSON file that the outer function reads back.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -43,10 +35,7 @@ class ExecutionResult:
 
 
 def _resolve_blender(settings: Settings) -> Path | None:
-    """Return Blender executable path.
-
-    Uses the same probe order as scripts/introspect.py.
-    """
+    """Uses the same probe order as scripts/introspect.py."""
     if settings.blender_bin:
         p = Path(settings.blender_bin)
         if p.exists():
@@ -72,7 +61,6 @@ def _resolve_blender(settings: Settings) -> Path | None:
 def check_blender(settings: Settings) -> tuple[bool, str]:
     """Run blender --version to confirm the binary is callable.
 
-    Returns (True, version_line) on success or (False, error_message) on any failure.
     Intentionally blocking — called before the event loop starts.
     """
     blender = _resolve_blender(settings)
@@ -225,7 +213,6 @@ def _run_introspect_api_sync(symbol: str, settings: Settings, blender: Path) -> 
 
 
 async def run_introspect_api(symbol: str, settings: Settings) -> str:
-    """Return compact JSON describing the live bpy API surface for symbol."""
     blender = _resolve_blender(settings)
     if blender is None:
         return json.dumps(
@@ -282,7 +269,6 @@ def _run_get_scene_state_sync(
 
 
 async def run_get_scene_state(blend_path: Path, settings: Settings) -> str:
-    """Return compact JSON describing all objects in the session's Blender scene."""
     blender = _resolve_blender(settings)
     if blender is None:
         return json.dumps(

@@ -92,7 +92,6 @@ def _strip_markdown_fences(text: str) -> str:
 
 
 def _extract_python_from_content(content: str) -> str | None:
-    """Return Python code from content if it looks like a bpy script, else None."""
     code = _strip_markdown_fences(content.strip())
     indicators = ("import bpy", "bpy.ops.", "bpy.data.", "bpy.context.")
     if any(ind in code for ind in indicators):
@@ -123,9 +122,7 @@ def _mcp_tools_to_ollama(tools: list[Any]) -> list[dict[str, Any]]:
 
 
 def _try_parse_content_tool_call(content: str) -> dict[str, Any] | None:
-    """Return an Ollama-format tool_call dict when content is a JSON tool call.
-
-    Some models (e.g. qwen2.5-coder:7b) write the intended tool call as a
+    """Some models (e.g. qwen2.5-coder:7b) write the intended tool call as a
     JSON blob in the content field instead of populating tool_calls.  Handles
     content wrapped in a markdown code block (```json ... ```) and arguments
     serialised as a nested JSON string.
@@ -169,7 +166,6 @@ def _build_initial_messages(steps: list[str]) -> list[dict[str, Any]]:
 
 
 def _extract_tool_status(tool_name: str, result_text: str) -> str:
-    """Return 'error' when the tool response signals failure, else 'ok' or 'success'."""
     try:
         parsed = json.loads(result_text)
         if tool_name == "execute_bpy":

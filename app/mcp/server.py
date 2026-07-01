@@ -33,8 +33,6 @@ async def execute_bpy(code: str, ctx: Context[Any, Any]) -> str:
     created in an earlier call are visible to later calls. Different sessions
     are fully isolated — one session cannot observe another's scene.
 
-    Returns a JSON string with keys "status" ("success" or "error") and
-    "output" (captured stdout, stderr, and traceback if any).
     """
     session_id: str = getattr(ctx, "client_id", None) or str(
         id(getattr(ctx, "request_context", ctx))
@@ -62,9 +60,7 @@ async def execute_bpy(code: str, ctx: Context[Any, Any]) -> str:
 
 @mcp.tool()
 async def introspect_api(symbol: str = "") -> str:
-    """Return the live bpy attribute surface for the given symbol path.
-
-    Results are scoped to the installed Blender version. Pass an empty string
+    """Results are scoped to the installed Blender version. Pass an empty string
     or 'bpy' to list top-level namespaces. Pass a dotted path such as
     'bpy.types.Object' to receive its attributes, properties, and methods with
     their types. Results always reflect the pinned Blender version the server
@@ -78,17 +74,11 @@ async def introspect_api(symbol: str = "") -> str:
 
 @mcp.tool()
 async def get_scene_state(ctx: Context[Any, Any]) -> str:
-    """Return a compact summary of the current Blender scene.
-
-    Lists every object in the session's scene with its name, type
+    """Lists every object in the session's scene with its name, type
     (MESH, CAMERA, LIGHT, etc.), and the names of materials assigned to
-    each material slot (null for empty slots). Returns {"objects": []} when
-    the scene is empty. Reflects the scene state as of the most recent
-    execute_bpy call in this session — objects created or deleted by earlier
-    calls are visible here. Different sessions are fully isolated.
-
-    Returns a JSON string: {"objects": [{"name": "...", "type": "...",
-    "materials": [...]}]}. On error returns {"objects": [], "error": "..."}.
+    each material slot (null for empty slots). The scene state reflects
+    the most recent execute_bpy call in this session — objects created or
+    deleted by earlier calls are visible here. Different sessions are fully isolated.
     """
     session_id: str = getattr(ctx, "client_id", None) or str(
         id(getattr(ctx, "request_context", ctx))

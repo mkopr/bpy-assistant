@@ -37,10 +37,7 @@ async def get_job_status(
     job_id: str,
     arq: ArqRedis = Depends(get_arq),
 ) -> JobStatusResponse:
-    """Return the current lifecycle state of an ingestion job.
-
-    Reads live arq Redis state and the per-job progress hash for running jobs.
-    """
+    """Reads live arq Redis state and the per-job progress hash for running jobs."""
     job = Job(job_id, arq)
     status = await job.status()
 
